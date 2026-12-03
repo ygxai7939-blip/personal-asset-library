@@ -8,11 +8,15 @@ const {
   net,
   shell,
   clipboard,
+  ClipboardItem,
+  screen,
   Menu,
 } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { MEDIA_EXTENSIONS, MAX_FILE_BYTES } = require('../server/media-formats.cjs');
 if (process.env.ASSET_CONFIG_DIR) {
   app.setPath(
     'userData',
@@ -42,6 +46,8 @@ let mainWindow,
   currentUser = null;
 const pendingPaths = new Set();
 let activeWrites = 0;
+let shuttingDown = false;
+const operations = new Set();
 const configDir = process.env.ASSET_CONFIG_DIR || path.join(app.getPath('userData'), 'config');
 const configPath = path.join(configDir, 'desktop.json');
 const chosenDirectories = new Set();
@@ -125,8 +131,10 @@ function guard(event) {
 function handle(channel, action) {
   ipcMain.handle(channel, async (event, ...args) => {
     let write = false;
+    let operation;
     try {
       guard(event);
+      if (shuttingDown) throw new Error('应用正在关闭，请稍候');
       if (localLibrary.busy) throw new Error('正在迁移素材库，请稍后重试');
       if (channel === 'migrate-storage' && activeWrites)
         throw new Error('请等当前导入或整理操作完成后再迁移');
@@ -134,11 +142,14 @@ function handle(channel, action) {
         ['upload-file', 'upload-bytes', 'paste-image', 'prepare-import'].includes(channel) ||
         (channel === 'request' && args[1] && args[1] !== 'GET');
       if (write) activeWrites++;
-      return { ok: true, data: await action(...args) };
+      operation = Promise.resolve().then(() => action(...args));
+      operations.add(operation);
+      return { ok: true, data: await operation };
     } catch (error) {
       return { ok: false, error: error.message, status: error.status };
     } finally {
       if (write) activeWrites--;
+      if (operation) operations.delete(operation);
     }
   });
 }
@@ -171,23 +182,7 @@ handle('choose-files', async () => {
     filters: [
       {
         name: '图片与视频',
-        extensions: [
-          'jpg',
-          'jpeg',
-          'png',
-          'webp',
-          'gif',
-          'tif',
-          'tiff',
-          'avif',
-          'bmp',
-          'mp4',
-          'mov',
-          'm4v',
-          'webm',
-          'mkv',
-          'avi',
-        ],
+        extensions: MEDIA_EXTENSIONS,
       },
     ],
   });
@@ -203,26 +198,42 @@ handle('register-drops', (paths) => {
   }
   return paths;
 });
-handle('choose-import-directory',async()=>{
-  const result=await dialog.showOpenDialog(mainWindow,{properties:['openDirectory']});
-  if(result.canceled)return [];
-  for(const file of result.filePaths)pendingPaths.add(file);
+handle('choose-import-directory', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'] });
+  if (result.canceled) return [];
+  for (const file of result.filePaths) pendingPaths.add(file);
   return result.filePaths;
 });
-handle('prepare-import',async(paths,parentId='')=>{
-  if(!Array.isArray(paths)||paths.length>500||paths.some(p=>typeof p!=='string'||!pendingPaths.has(p)))throw new Error('请通过文件选择或拖拽添加文件夹');
-  const {scanImports}=require('./scan-imports.cjs');
-  const result=await scanImports(paths);
-  const meta=await request('/api/summary');const categories=[...meta.categories];
-  if(parentId && !categories.some(c=>c.id===parentId))throw new Error('目标文件夹已不存在，请重新选择');
-  for(const file of result.files){
-    let parent=parentId||null;
-    for(const name of file.folders){
-      let item=categories.find(c=>(c.parent_id||null)===parent && c.name===name);
-      if(!item){const made=await request('/api/categories','POST',{name,parent_id:parent});item={id:made.id,name,parent_id:parent};categories.push(item);}
-      parent=item.id;
+handle('prepare-import', async (paths, parentId = '') => {
+  if (
+    !Array.isArray(paths) ||
+    paths.length > 500 ||
+    paths.some((p) => typeof p !== 'string' || !pendingPaths.has(p))
+  )
+    throw new Error('请通过文件选择或拖拽添加文件夹');
+  const { scanImports } = require('./scan-imports.cjs');
+  const result = await scanImports(paths);
+  const meta = await request('/api/summary');
+  const categories = new Map(
+    meta.categories.map((c) => [JSON.stringify([c.parent_id || null, c.name]), c.id]),
+  );
+  if (parentId && !meta.categories.some((c) => c.id === parentId))
+    throw new Error('目标文件夹已不存在，请重新选择');
+  for (const file of result.files) {
+    let parent = parentId || null;
+    for (const name of file.folders) {
+      const key = JSON.stringify([parent, name]);
+      let id = categories.get(key);
+      if (!id) {
+        const made = await request('/api/categories', 'POST', { name, parent_id: parent });
+        id = made.id;
+        categories.set(key, id);
+      }
+      parent = id;
     }
-    file.categories=parent?[parent]:[];pendingPaths.add(file.path);delete file.folders;
+    file.categories = parent ? [parent] : [];
+    pendingPaths.add(file.path);
+    delete file.folders;
   }
   return result;
 });
@@ -230,7 +241,7 @@ handle('upload-file', async (file, categories = []) => {
   if (!pendingPaths.has(file)) throw new Error('请通过文件选择或拖拽添加');
   const stat = await fsp.stat(file);
   if (!stat.isFile()) throw new Error('此项目不是普通文件；文件夹请通过文件夹导入自动扫描');
-  if (stat.size > 2 * 1024 ** 3) throw new Error('单个文件超过 2 GB 上限，请使用较小的文件');
+  if (stat.size > MAX_FILE_BYTES) throw new Error('单个文件超过 2 GB 上限，请使用较小的文件');
   const form = new FormData();
   form.append('name', path.basename(file));
   form.append('categories', JSON.stringify(categories));
@@ -277,6 +288,43 @@ handle('paste-image', async (categories = []) => {
   const name = `粘贴图片_${new Date().toISOString().replace(/[:.]/g, '-')}.${image.extension}`;
   return importBytes(image.bytes, name, categories, image.type);
 });
+let copyingImage = false;
+handle('copy-image', async (id) => {
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) throw new Error('素材标识不正确');
+  if (copyingImage) throw new Error('正在复制图片，请稍候');
+  copyingImage = true;
+  try {
+    const asset = await request(`/api/assets/${id}`);
+    if (asset.kind !== 'image' || asset.deleted_at) throw new Error('请选择未删除的图片复制');
+    const response = await fetch(`${baseUrl}/api/assets/${id}/file`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!response.ok) throw new Error('无法读取原图，请检查素材库位置');
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      if (size > 128 * 1024 * 1024) throw new Error('图片文件过大，请导出原文件后插入文档');
+      chunks.push(chunk);
+    }
+    const sharp = require('sharp');
+    const png = await sharp(Buffer.concat(chunks), { limitInputPixels: 32000000 })
+      .rotate()
+      .png()
+      .toBuffer()
+      .catch(() => {
+        throw new Error('此图片无法转换为剪贴板图像，或尺寸过大，请导出原文件后插入');
+      });
+    if (png.length > 64 * 1024 * 1024) throw new Error('剪贴板图片过大，请导出原文件后插入文档');
+    await clipboard.write([
+      new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) }),
+    ]);
+    return { copied: true };
+  } finally {
+    copyingImage = false;
+  }
+});
 handle('download', async (id, name) => {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('素材标识不正确');
   const result = await dialog.showSaveDialog(mainWindow, {
@@ -287,9 +335,9 @@ handle('download', async (id, name) => {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!response.ok) throw new Error('下载失败，原文件暂不可访问');
-  const tmp = `${result.filePath}.asset-part`;
+  const tmp = `${result.filePath}.${randomUUID()}.asset-part`;
   try {
-    await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(tmp));
+    await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(tmp, { flags: 'wx' }));
     await fsp.rename(tmp, result.filePath);
   } finally {
     await fsp.rm(tmp, { force: true }).catch(() => {});
@@ -303,15 +351,28 @@ handle('open-source', async (url) => {
 });
 handle('preview-window', async (id) => {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('素材标识不正确');
+  const asset = await request(`/api/assets/${id}`);
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize;
+  const ratio = asset.width && asset.height ? asset.width / asset.height : 1.4;
+  const mediaHeight = Math.min(
+    620,
+    area.height - 130,
+    (Math.min(940, area.width - 60) - 24) / ratio,
+  );
+  const initialWidth = Math.min(
+    area.width - 30,
+    Math.max(360, Math.round(mediaHeight * ratio + 24)),
+  );
+  const initialHeight = Math.min(area.height - 30, Math.max(280, Math.round(mediaHeight + 38)));
   if (previewWindow && !previewWindow.isDestroyed()) {
     previewWindow.close();
   }
   previewWindow = new BrowserWindow({
     frame: false,
-    width: 840,
-    height: 680,
-    minWidth: 400,
-    minHeight: 300,
+    width: initialWidth,
+    height: initialHeight,
+    minWidth: 340,
+    minHeight: 260,
     title: '素材参考',
     backgroundColor: '#191919',
     webPreferences: {
@@ -323,6 +384,7 @@ handle('preview-window', async (id) => {
   });
   bindWindowChrome(previewWindow);
   previewWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  previewWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   await previewWindow.loadFile(path.join(__dirname, '../ui/index.html'), {
     query: { preview: id },
   });
@@ -373,10 +435,14 @@ if (!app.requestSingleInstanceLock()) {
   });
   let closing = false;
   app.on('before-quit', (event) => {
-    if (closing || !localLibrary.server) return;
+    if (closing) return;
     event.preventDefault();
-    localLibrary
-      .waitForMigration()
+    if (shuttingDown) return;
+    shuttingDown = true;
+    // Finish the current import/export/config write before closing SQLite. This
+    // also covers quitting while the initial library is still being opened.
+    Promise.allSettled([...operations])
+      .then(() => localLibrary.waitForMigration())
       .then(() => localLibrary.close())
       .catch(console.error)
       .finally(() => {

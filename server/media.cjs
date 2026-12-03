@@ -7,39 +7,12 @@ const { pipeline } = require('node:stream/promises');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const sharp = require('sharp');
+// Retain decoded-operation caching, but release Windows file handles after each
+// operation so originals can be purged or migrated immediately after previewing.
+sharp.cache({ files: 0 });
 const run = promisify(execFile);
 const { now } = require('./store.cjs');
-const allowedImages = new Set([
-  'jpg',
-  'jpeg',
-  'png',
-  'webp',
-  'gif',
-  'tiff',
-  'tif',
-  'avif',
-  'heic',
-  'heif',
-  'bmp',
-]);
-const allowedVideos = new Set(['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi']);
-const mimeMap = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  gif: 'image/gif',
-  tiff: 'image/tiff',
-  tif: 'image/tiff',
-  avif: 'image/avif',
-  bmp: 'image/bmp',
-  mp4: 'video/mp4',
-  mov: 'video/quicktime',
-  m4v: 'video/mp4',
-  webm: 'video/webm',
-  mkv: 'video/x-matroska',
-  avi: 'video/x-msvideo',
-};
+const { fileKind, MIME_TYPES, MAX_FILE_BYTES } = require('./media-formats.cjs');
 const importLocks = new Map();
 async function withImportLock(key, action) {
   const previous = importLocks.get(key) || Promise.resolve();
@@ -57,9 +30,6 @@ async function withImportLock(key, action) {
   }
 }
 
-function fileKind(extension) {
-  return allowedImages.has(extension) ? 'image' : allowedVideos.has(extension) ? 'video' : null;
-}
 async function hashFile(file) {
   const hash = createHash('sha256');
   for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
@@ -84,9 +54,17 @@ async function importFile(
   const extension = path.extname(originalName).slice(1).toLowerCase();
   const kind = fileKind(extension);
   if (!kind) throw new Error('暂不支持此格式，请导入图片或视频');
-  const stat = await fsp.stat(input),
-    hash = await hashFile(input);
+  const stat = await fsp.stat(input);
+  if (!stat.isFile()) throw new Error('请选择普通图片或视频文件');
   if (!stat.size) throw new Error('不能导入空文件');
+  if (stat.size > MAX_FILE_BYTES) throw new Error('单个文件超过 2 GB 上限');
+  for (const category of categories)
+    if (!store.db.prepare('SELECT id FROM categories WHERE id=?').get(category))
+      throw new Error('分类不存在，请刷新');
+  for (const tag of tags)
+    if (typeof tag !== 'string' || !tag.trim() || tag.trim().length > 50)
+      throw new Error('标签长度需为 1–50 个字符');
+  const hash = await hashFile(input);
   // One process owns the library; serialize same-content imports to avoid replacing
   // a Windows file while another import's thumbnail worker already holds it open.
   return withImportLock(`${path.resolve(mediaDir)}:${hash}`, async () => {
@@ -108,8 +86,11 @@ async function importFile(
     } else {
       const handle = await fsp.open(input, 'r');
       const header = Buffer.alloc(16);
-      await handle.read(header, 0, 16, 0);
-      await handle.close();
+      try {
+        await handle.read(header, 0, 16, 0);
+      } finally {
+        await handle.close();
+      }
       const valid =
         header.includes(Buffer.from('ftyp')) ||
         header.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) ||
@@ -139,11 +120,11 @@ async function importFile(
               path.parse(originalName).name,
               originalName,
               extension,
-              mimeMap[extension] || 'application/octet-stream',
+              MIME_TYPES[extension] || 'application/octet-stream',
               kind,
               stat.size,
-              metadata.width || null,
-              metadata.height || null,
+              metadata.autoOrient?.width || metadata.width || null,
+              metadata.autoOrient?.height || metadata.height || null,
               user.id,
               time,
               time,
@@ -156,7 +137,9 @@ async function importFile(
           store.tx(() => store.addRelations([winner.id], categories, tags));
           return { asset: store.getAsset(winner.id), duplicate: true };
         }
-        // Keep an unreferenced validated object rather than deleting a possible concurrent import.
+        // The per-content lock owns this object until metadata commits. Do not leave
+        // an unreferenced original when a folder is removed during a long import.
+        if (!winner) await fsp.rm(final, { force: true }).catch(() => {});
         throw error;
       }
       return { asset: store.getAsset(id), duplicate: false };
@@ -173,18 +156,21 @@ function createPreviewQueue(
   const pending = [],
     queued = new Set();
   let running = false,
+    activeId = null,
     stopping = false;
   fs.mkdirSync(path.join(dataDir, 'thumbs'), { recursive: true });
   async function processNext() {
     if (running || stopping || !pending.length) return;
     running = true;
     const id = pending.shift();
-    const asset = store.getAsset(id);
+    activeId = id;
+    let asset;
+    const dest = path.join(dataDir, 'thumbs', `${id}.jpg`);
+    const temporary = `${dest}.part.jpg`;
     try {
+      asset = store.getAsset(id);
       if (asset && !asset.deleted_at) {
-        const source = objectPath(mediaDir, asset),
-          dest = thumbPath(dataDir, asset),
-          temporary = `${dest}.part.jpg`;
+        const source = objectPath(mediaDir, asset);
         if (asset.kind === 'image') {
           await sharp(source, { limitInputPixels: 160000000 })
             .rotate()
@@ -234,14 +220,18 @@ function createPreviewQueue(
       if (asset)
         store.db.prepare("UPDATE assets SET thumb_status='unavailable' WHERE id=?").run(id);
     } finally {
+      await fsp.rm(temporary, { force: true }).catch(() => {});
       queued.delete(id);
       running = false;
+      activeId = null;
       setImmediate(processNext);
     }
   }
   return {
     enqueue(id) {
+      if (stopping) return;
       const asset = store.getAsset(id);
+      if (!asset || asset.deleted_at) return;
       if (asset?.thumb_status === 'ready' && fs.existsSync(thumbPath(dataDir, asset))) return;
       if (!queued.has(id)) {
         queued.add(id);
@@ -252,8 +242,17 @@ function createPreviewQueue(
     async idle() {
       while (running || pending.length) await new Promise((resolve) => setTimeout(resolve, 20));
     },
+    async discard(ids) {
+      const removed = new Set(ids);
+      for (let i = pending.length - 1; i >= 0; i--)
+        if (removed.has(pending[i])) queued.delete(pending.splice(i, 1)[0]);
+      // Finish reading a selected original before purge unlinks it on Windows.
+      while (removed.has(activeId)) await new Promise((resolve) => setTimeout(resolve, 20));
+    },
     async stop() {
       stopping = true;
+      pending.length = 0;
+      queued.clear();
       while (running) await new Promise((resolve) => setTimeout(resolve, 50));
     },
   };

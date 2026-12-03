@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('library', {
   request: (route, method, body) => call('request', route, method, body),
   chooseFiles: () => call('choose-files'),
   chooseImportDirectory: () => call('choose-import-directory'),
-  prepareImport: (paths,parent) => call('prepare-import',paths,parent),
+  prepareImport: (paths, parent) => call('prepare-import', paths, parent),
   dropped: async (files) => {
     const paths = Array.from(files).map((file) => {
       try {
@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('library', {
   uploadBytes: (file, categories) => call('upload-bytes', file, categories),
   uploadFile: (file, categories) => call('upload-file', file, categories),
   pasteImage: (categories) => call('paste-image', categories),
+  copyImage: (id) => call('copy-image', id),
   download: (id, name) => call('download', id, name),
   openSource: (url) => call('open-source', url),
   previewWindow: (id) => call('preview-window', id),

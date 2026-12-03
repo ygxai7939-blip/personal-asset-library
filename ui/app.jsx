@@ -10,74 +10,39 @@ import {
   Search,
   Plus,
   ChevronRight,
-  ChevronDown,
   Upload,
   Settings,
-  MoreHorizontal,
   X,
   Check,
   Image,
-  Film,
-  Download,
-  Link,
-  Pin,
-  Maximize2,
-  ArrowLeft,
-  ArrowRight,
   CheckSquare,
-  LogOut,
   RefreshCw,
   HardDrive,
-  Server,
-  Users,
-  Lock,
   Copy,
-  SlidersHorizontal,
   FolderPlus,
   Star,
-  Monitor,
-  Layers,
-  AlertCircle,
   RotateCcw,
-  ExternalLink,
   Clipboard,
-  Minus,
-  Square,
 } from 'lucide-react';
 import { EAGLE_FILTER_FIELDS } from '../vendor/eagle-filter-core.ts';
-import LatticeLoader from './components/LatticeLoader.jsx';
+import {
+  LoadingStatus,
+  Mark,
+  WindowChrome,
+  IconButton,
+  Thumbnail,
+} from './components/LibraryUI.jsx';
+import Detail from './components/AssetDetails.jsx';
+import ImportProgress from './components/ImportProgress.jsx';
+import DialogContent from './components/LibraryDialogs.jsx';
 import FolderSidebar from './components/FolderSidebar.jsx';
 import MagnetContent from './components/MagnetContent.jsx';
 import Preview from './components/Preview.jsx';
 import Masonry from './components/Masonry.jsx';
 import AppBackdrop from './components/AppBackdrop.jsx';
+import { basename } from './lib/format.js';
 import { version as APP_VERSION } from '../package.json';
 const bridge = window.library;
-function LoadingStatus({ label = '处理中', compact = false, delay = 180 }) {
-  const [visible, setVisible] = useState(delay === 0);
-  useEffect(() => {
-    if (delay === 0) {
-      setVisible(true);
-      return;
-    }
-    const timer = setTimeout(() => setVisible(true), delay);
-    return () => clearTimeout(timer);
-  }, [delay]);
-  return visible ? (
-    <LatticeLoader
-      label={label}
-      pattern="orbit"
-      grid={3}
-      shape="round"
-      color="currentColor"
-      fontSize={compact ? 12 : 13}
-      cellSize={compact ? 4 : 6}
-      gap={2}
-      step={90}
-      showTimer={!compact}
-    />
-  ) : null;
-}
 const rateOptions = EAGLE_FILTER_FIELDS.find((x) => x.field === 'RATING').options;
 const views = [
   ['all', '全部素材', Grid2X2, 'total'],
@@ -86,397 +51,6 @@ const views = [
   ['recent', '最近添加', Clock, null],
   ['trash', '回收站', Trash2, 'trash'],
 ];
-const media = (asset, type = 'thumb') => `asset-media://library/${asset.id}/${type}`;
-const bytes = (n) =>
-  !n
-    ? '0 B'
-    : n < 1024
-      ? `${n} B`
-      : n < 1024 ** 2
-        ? `${(n / 1024).toFixed(1)} KB`
-        : n < 1024 ** 3
-          ? `${(n / 1024 ** 2).toFixed(1)} MB`
-          : `${(n / 1024 ** 3).toFixed(2)} GB`;
-const date = (s) => (s ? new Date(s).toLocaleString('zh-CN', { hour12: false }) : '—');
-const duration = (n) =>
-  n ? `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}` : '视频';
-const basename = (p) => p.split(/[\\/]/).pop();
-function IconButton({ title, children, onClick, magnetic = false, ...rest }) {
-  return (
-    <button className="icon-button" title={title} aria-label={title} onClick={onClick} {...rest}>
-      {magnetic ? (
-        <MagnetContent compact disabled={rest.disabled}>
-          {children}
-        </MagnetContent>
-      ) : (
-        children
-      )}
-    </button>
-  );
-}
-function Mark() {
-  return (
-    <span className="brand-mark">
-      <img className="product-logo" src="assets/logo.png" alt="素材库" />
-    </span>
-  );
-}
-function WindowChrome() {
-  const [state, setState] = useState({ maximized: false, focused: true }),
-    [error, setError] = useState('');
-  const reference = new URLSearchParams(location.search).has('preview');
-  useEffect(() => {
-    bridge
-      .windowState()
-      .then(setState)
-      .catch(() => {});
-    return bridge.onWindowState(setState);
-  }, []);
-  const control = async (action) => {
-    try {
-      setState(await bridge.windowControl(action));
-      setError('');
-    } catch (error) {
-      setError(error.message);
-    }
-  };
-  return (
-    <header className={`window-chrome ${state.focused ? '' : 'unfocused'}`} aria-label="应用标题栏">
-      <div className="window-identity">
-        <img className="product-logo title-logo" src="assets/logo.png" alt="" />
-        <span>{reference ? '参考预览' : '素材库'}</span>
-        {error && <small role="alert">{error}</small>}
-      </div>
-      <div className="window-drag-area" aria-hidden="true" />
-      <div className="window-controls">
-        <button aria-label="最小化窗口" title="最小化" onClick={() => control('minimize')}>
-          <Minus size={15} strokeWidth={1.3} />
-        </button>
-        <button
-          aria-label={state.maximized ? '还原窗口' : '最大化窗口'}
-          title={state.maximized ? '还原' : '最大化'}
-          onClick={() => control('maximize')}
-        >
-          {state.maximized ? (
-            <Copy size={12} strokeWidth={1.3} />
-          ) : (
-            <Square size={12} strokeWidth={1.3} />
-          )}
-        </button>
-        <button
-          className="window-close"
-          aria-label="关闭窗口"
-          title="关闭"
-          onClick={() => control('close')}
-        >
-          <X size={16} strokeWidth={1.4} />
-        </button>
-      </div>
-    </header>
-  );
-}
-function Modal({ title, subtitle, children, onClose, wide = false }) {
-  return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <section
-        className={`modal ${wide ? 'wide' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <header>
-          <div>
-            <h2>{title}</h2>
-            {subtitle && <p>{subtitle}</p>}
-          </div>
-          <IconButton title="关闭" onClick={onClose}>
-            <X size={19} />
-          </IconButton>
-        </header>
-        {children}
-      </section>
-    </div>
-  );
-}
-function Stars({ value, onChange }) {
-  return (
-    <div className="stars" aria-label={`评分 ${value} 星`}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          title={`${n} 星${n === value ? '，再次点击清除' : ''}`}
-          aria-label={`${n} 星`}
-          key={n}
-          onClick={() => onChange(n === value ? 0 : n)}
-        >
-          <Star
-            size={17}
-            fill={n <= value ? 'currentColor' : 'none'}
-            className={n <= value ? 'lit' : ''}
-          />
-        </button>
-      ))}
-    </div>
-  );
-}
-function Thumbnail({ asset, onMeasure }) {
-  const imageRef = useRef(null);
-  const source = media(asset);
-  const [imageState, setImageState] = useState({ source: '', status: 'loading' });
-  const failed = imageState.source === source && imageState.status === 'error';
-  const loaded = imageState.source === source && imageState.status === 'ready';
-  const available = asset.thumb_status === 'ready' && !failed;
-  useEffect(() => {
-    if (asset.thumb_status === 'pending') setImageState({ source, status: 'loading' });
-    const image = imageRef.current;
-    if (image?.complete && image.naturalWidth) {
-      setImageState({ source, status: 'ready' });
-      onMeasure?.(image.naturalHeight / image.naturalWidth);
-    }
-  }, [source, asset.thumb_status]);
-  const pending = asset.thumb_status === 'pending';
-  return (
-    <div className="thumbnail" aria-busy={pending || (available && !loaded)}>
-      {available && (
-        <img
-          ref={imageRef}
-          loading="lazy"
-          src={source}
-          onLoad={(e) => {
-            setImageState({ source, status: 'ready' });
-            onMeasure?.(e.currentTarget.naturalHeight / e.currentTarget.naturalWidth);
-          }}
-          onError={() => setImageState({ source, status: 'error' })}
-        />
-      )}
-      {pending || (available && !loaded) ? (
-        <div className="thumb-placeholder thumb-loading">
-          <LoadingStatus label={pending ? '生成预览中' : '读取预览中'} compact delay={0} />
-        </div>
-      ) : !available ? (
-        <div className="thumb-placeholder">
-          {asset.kind === 'video' ? (
-            <Film size={35} strokeWidth={1} />
-          ) : (
-            <Image size={35} strokeWidth={1} />
-          )}
-          <span>
-            {failed ? '预览加载失败' : asset.kind === 'video' ? '视频封面不可用' : '预览不可用'}
-          </span>
-        </div>
-      ) : null}
-      <span className="format-badge">{asset.extension.toUpperCase()}</span>
-      {asset.kind === 'video' && (
-        <span className="duration-badge">
-          <Film size={11} />
-          {duration(asset.duration)}
-        </span>
-      )}
-    </div>
-  );
-}
-function Detail({
-  asset,
-  onUpdate,
-  onDownload,
-  onPreview,
-  onAssign,
-  onTrash,
-  onRestore,
-  onPurge,
-  trash,
-}) {
-  const [name, setName] = useState(asset.name),
-    [description, setDescription] = useState(asset.description),
-    [source, setSource] = useState(asset.source_url);
-  const save = (field, value, original) => {
-    if (value !== original) onUpdate(asset.id, { [field]: value });
-  };
-  return (
-    <aside className="details">
-      <div className="details-top">
-        <span>素材详情</span>
-        <IconButton
-          magnetic
-          title="独立置顶参考窗口"
-          onClick={() => bridge.previewWindow(asset.id)}
-          disabled={trash}
-        >
-          <Pin size={15} />
-        </IconButton>
-      </div>
-      <div className="detail-scroll">
-        <button className="detail-preview" onClick={() => onPreview(asset.id)} disabled={trash}>
-          <Thumbnail asset={asset} />
-          <span className="preview-hint">
-            <Maximize2 size={13} />
-            空格预览
-          </span>
-        </button>
-        <input
-          className="asset-title"
-          aria-label="素材名称"
-          value={name}
-          disabled={trash}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => save('name', name, asset.name)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
-          }}
-        />
-        <textarea
-          aria-label="素材备注"
-          placeholder="记录值得参考的设计细节…"
-          value={description}
-          disabled={trash}
-          onChange={(e) => setDescription(e.target.value)}
-          onBlur={() => save('description', description, asset.description)}
-        />
-        <div className="source-input">
-          <Link size={14} />
-          <input
-            aria-label="来源网址"
-            placeholder="添加来源网址"
-            value={source}
-            disabled={trash}
-            onChange={(e) => setSource(e.target.value)}
-            onBlur={() => save('source_url', source, asset.source_url)}
-          />
-          {asset.source_url && (
-            <IconButton
-              magnetic
-              title="打开来源网页"
-              onClick={() => bridge.openSource(asset.source_url)}
-            >
-              <ExternalLink size={13} />
-            </IconButton>
-          )}
-        </div>
-        <section>
-          <div className="section-label">
-            标签
-            {!trash && (
-              <IconButton title="添加标签" onClick={() => onAssign('tags')}>
-                <Plus size={15} />
-              </IconButton>
-            )}
-          </div>
-          <div className="chips">
-            {asset.tags.map((tag) => (
-              <span className="chip" key={tag.id}>
-                {tag.name}
-                {!trash && (
-                  <button
-                    title="移除标签"
-                    onClick={() => onUpdate(asset.id, null, `/tags/${tag.id}`)}
-                  >
-                    <X size={11} />
-                  </button>
-                )}
-              </span>
-            ))}
-            {!asset.tags.length && <span className="muted">尚未添加标签</span>}
-          </div>
-        </section>
-        <section>
-          <div className="section-label">
-            分类
-            {!trash && (
-              <IconButton title="添加分类" onClick={() => onAssign('categories')}>
-                <Plus size={15} />
-              </IconButton>
-            )}
-          </div>
-          <div className="chips">
-            {asset.categories.map((category) => (
-              <span className="chip category-chip" key={category.id}>
-                <Folder size={12} />
-                {category.name}
-                {!trash && (
-                  <button
-                    title="移出分类"
-                    onClick={() => onUpdate(asset.id, null, `/categories/${category.id}`)}
-                  >
-                    <X size={11} />
-                  </button>
-                )}
-              </span>
-            ))}
-            {!asset.categories.length && <span className="muted">未分类</span>}
-          </div>
-        </section>
-        <section>
-          <div className="section-label">基本信息</div>
-          <dl>
-            <dt>我的评分</dt>
-            <dd>
-              {trash ? (
-                <span>{asset.rating || '未评分'}</span>
-              ) : (
-                <Stars value={asset.rating} onChange={(rating) => onUpdate(asset.id, { rating })} />
-              )}
-            </dd>
-            <dt>尺寸</dt>
-            <dd>{asset.width ? `${asset.width} × ${asset.height}` : '—'}</dd>
-            {asset.kind === 'video' && (
-              <>
-                <dt>时长</dt>
-                <dd>{asset.duration ? duration(asset.duration) : '待读取'}</dd>
-              </>
-            )}
-            <dt>文件大小</dt>
-            <dd>{bytes(asset.size)}</dd>
-            <dt>格式</dt>
-            <dd>{asset.extension.toUpperCase()}</dd>
-            <dt>添加者</dt>
-            <dd>{asset.uploaded_by}</dd>
-            <dt>入库时间</dt>
-            <dd>{date(asset.created_at)}</dd>
-            <dt>保存方式</dt>
-            <dd>本地素材库 · 统一存放</dd>
-            {trash && (
-              <>
-                <dt>删除时间</dt>
-                <dd>{date(asset.deleted_at)}</dd>
-              </>
-            )}
-          </dl>
-        </section>
-      </div>
-      <footer>
-        {trash ? (
-          <>
-            <button className="primary" onClick={onRestore}>
-              <RotateCcw size={16} />
-              恢复素材
-            </button>
-            {onPurge && (
-              <button className="danger-text" onClick={onPurge}>
-                彻底删除
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            <button className="primary" onClick={onDownload}>
-              <MagnetContent>
-                <Download size={16} />
-                导出原文件
-              </MagnetContent>
-            </button>
-            <IconButton title="移入回收站" onClick={onTrash}>
-              <Trash2 size={16} />
-            </IconButton>
-          </>
-        )}
-      </footer>
-    </aside>
-  );
-}
 function App() {
   const [initial, setInitial] = useState(null),
     [session, setSession] = useState(null),
@@ -503,13 +77,15 @@ function App() {
     [previewId, setPreviewId] = useState(''),
     [queue, setQueue] = useState([]),
     [importing, setImporting] = useState(false),
-    [scanning,setScanning] = useState(false),
+    [scanning, setScanning] = useState(false),
     [dropping, setDropping] = useState(false),
     [standaloneAsset, setStandaloneAsset] = useState(null);
   const lastIndex = useRef(0),
     searchRef = useRef(null),
     workspaceRef = useRef(null),
     loadingRef = useRef(false),
+    loadedScope = useRef(''),
+    refreshRef = useRef(null),
     requestId = useRef(0),
     selectionId = useRef(0);
   const standaloneId = new URLSearchParams(location.search).get('preview');
@@ -534,19 +110,17 @@ function App() {
     const timer = setTimeout(() => setQuery(search), 250);
     return () => clearTimeout(timer);
   }, [search]);
-  const api = useCallback(async (route, method, body) => {
-    try {
-      return await bridge.request(route, method, body);
-    } catch (error) {
-      throw error;
-    }
-  }, []);
+  const api = useCallback((route, method, body) => bridge.request(route, method, body), []);
   const refresh = useCallback(
     async (append = false) => {
       if (!session || standaloneId) return;
+      const scope = JSON.stringify([view, category, query, kind, rating, sort, tag]);
+      const sameScope = scope === loadedScope.current;
+      if (append && !sameScope) return;
       const id = ++requestId.current;
       loadingRef.current = true;
       setLoading(true);
+      if (!sameScope) setAssets([]);
       const params = new URLSearchParams({
         view: view === 'recent' ? 'all' : view,
         category,
@@ -560,22 +134,25 @@ function App() {
       });
       try {
         let [result, meta] = await Promise.all([api(`/api/assets?${params}`), api('/api/summary')]);
+        if (id !== requestId.current) return;
         if (!append) {
-          const target = Math.min(assets.length, result.total);
+          const target = sameScope ? Math.min(assets.length, result.total) : 0;
           while (result.items.length < target) {
             params.set('offset', String(result.items.length));
             const page = await api(`/api/assets?${params}`);
+            if (id !== requestId.current) return;
             if (!page.items.length) break;
             result.items.push(...page.items);
           }
         }
         if (id !== requestId.current) return;
+        loadedScope.current = scope;
         setAssets((old) => (append ? [...old, ...result.items] : result.items));
         setTotal(result.total);
         setSummary(meta);
         if (category && !meta.categories.some((c) => c.id === category)) setCategory('');
       } catch (error) {
-        notify(error.message);
+        if (id === requestId.current) notify(error.message);
       } finally {
         if (id === requestId.current) {
           setLoading(false);
@@ -585,6 +162,7 @@ function App() {
     },
     [session, view, category, query, kind, rating, sort, tag, assets.length],
   );
+  refreshRef.current = refresh;
   useEffect(() => {
     selectionId.current++;
     setSelectingAll(false);
@@ -658,7 +236,7 @@ function App() {
       setSelected(new Set());
       setActiveId('');
       setModal(null);
-      await refresh();
+      await refreshRef.current();
       throw new Error(`操作未全部完成，列表已刷新。${error.message}`);
     } finally {
       setBatchBusy(false);
@@ -678,13 +256,15 @@ function App() {
   const perform = async (fn) => {
     try {
       await fn();
-      await refresh();
+      await refreshRef.current();
     } catch (e) {
       notify(e.message);
     }
   };
   const update = (id, body, suffix = '') =>
-    perform(() => api(`/api/assets/${id}${suffix}`, suffix ? 'DELETE' : 'PATCH', body));
+    perform(() =>
+      api(`/api/assets/${id}${suffix}`, suffix ? 'DELETE' : 'PATCH', suffix ? undefined : body),
+    );
   const trashSelected = (ids) =>
     setModal({
       type: 'confirm',
@@ -723,31 +303,75 @@ function App() {
     });
   const addFiles = async (files) => {
     if (!files.length) return;
-    if(importing)return notify('请等待当前导入完成');
-    setImporting(true);setScanning(true);setQueue([]);
-    const currentCategory=category;let prepared;
+    if (importing) return notify('请等待当前导入完成');
+    setImporting(true);
+    setScanning(true);
+    setQueue([]);
+    const currentCategory = category;
+    let prepared;
     try {
-      const paths=files.filter(file=>typeof file==='string');
-      prepared=paths.length?await bridge.prepareImport(paths,currentCategory):{files:[],skipped:0,warnings:[]};
-      files=[...prepared.files,...files.filter(file=>typeof file!=='string')];
+      const paths = files.filter((file) => typeof file === 'string');
+      prepared = paths.length
+        ? await bridge.prepareImport(paths, currentCategory)
+        : { files: [], skipped: 0, warnings: [] };
+      files = [...prepared.files, ...files.filter((file) => typeof file !== 'string')];
       setScanning(false);
-      if(!files.length){notify(prepared.warnings[0] || (prepared.skipped?'未找到支持的图片或视频，其他文件已跳过；压缩包请先解压。':'文件夹内没有可导入的图片或视频'));return;}
-      setQueue(files.map(file=>({file,name:file.name,status:'waiting'})));
-      for(const file of files){
-        setQueue(old=>old.map(item=>item.file===file?{...item,status:'uploading'}:item));
-        try{
-          let result;
-          if(file.path)result=await bridge.uploadFile(file.path,file.categories || (currentCategory?[currentCategory]:[]));
-          else {
-            if(file.blob.size>64*1024*1024)throw new Error('此拖拽文件没有本地路径且超过 64 MB，请先另存为文件后导入');
-            const bytes=new Uint8Array(await file.blob.arrayBuffer());result=await bridge.uploadBytes({name:file.name,bytes},currentCategory?[currentCategory]:[]);
-          }
-          setQueue(old=>old.map(item=>item.file===file?{...item,status:result.duplicate?'duplicate':'success'}:item));
-        }catch(error){setQueue(old=>old.map(item=>item.file===file?{...item,status:'failed',error:error.message}:item));}
+      if (!files.length) {
+        notify(
+          prepared.warnings[0] ||
+            (prepared.skipped
+              ? '未找到支持的图片或视频，其他文件已跳过；压缩包请先解压。'
+              : '文件夹内没有可导入的图片或视频'),
+        );
+        return;
       }
-      if(prepared.skipped || prepared.warnings.length)notify(`已跳过 ${prepared.skipped} 个非素材或链接项目，${prepared.warnings.length} 个项目无法读取`);
-    }catch(error){notify(error.message);}
-    finally{setScanning(false);setImporting(false);await refresh();}
+      setQueue(files.map((file) => ({ file, name: file.name, status: 'waiting' })));
+      for (const file of files) {
+        setQueue((old) =>
+          old.map((item) => (item.file === file ? { ...item, status: 'uploading' } : item)),
+        );
+        try {
+          let result;
+          if (file.path)
+            result = await bridge.uploadFile(
+              file.path,
+              file.categories || (currentCategory ? [currentCategory] : []),
+            );
+          else {
+            if (file.blob.size > 64 * 1024 * 1024)
+              throw new Error('此拖拽文件没有本地路径且超过 64 MB，请先另存为文件后导入');
+            const bytes = new Uint8Array(await file.blob.arrayBuffer());
+            result = await bridge.uploadBytes(
+              { name: file.name, bytes },
+              currentCategory ? [currentCategory] : [],
+            );
+          }
+          setQueue((old) =>
+            old.map((item) =>
+              item.file === file
+                ? { ...item, status: result.duplicate ? 'duplicate' : 'success' }
+                : item,
+            ),
+          );
+        } catch (error) {
+          setQueue((old) =>
+            old.map((item) =>
+              item.file === file ? { ...item, status: 'failed', error: error.message } : item,
+            ),
+          );
+        }
+      }
+      if (prepared.skipped || prepared.warnings.length)
+        notify(
+          `已跳过 ${prepared.skipped} 个非素材或链接项目，${prepared.warnings.length} 个项目无法读取`,
+        );
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setScanning(false);
+      setImporting(false);
+      await refreshRef.current();
+    }
   };
   const paste = async () => {
     if (importing) return;
@@ -755,7 +379,7 @@ function App() {
     try {
       const result = await bridge.pasteImage(category ? [category] : []);
       notify(result.duplicate ? '剪贴板图片已存在，已复用' : '剪贴板图片已入库');
-      await refresh();
+      await refreshRef.current();
     } catch (e) {
       notify(e.message);
     } finally {
@@ -769,7 +393,7 @@ function App() {
         document.querySelector('.folder-menu-layer,.folder-action-dialog') ||
         !session ||
         standaloneId ||
-        e.target.matches('input,textarea,select') ||
+        e.target.closest('input,textarea,select,[contenteditable="true"]') ||
         e.isComposing
       )
         return;
@@ -791,6 +415,17 @@ function App() {
         }
       }
       if (modal || previewId) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+        if (!selected.size) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        if (selected.size !== 1) return notify('一次请只选择一张图片复制');
+        bridge
+          .copyImage([...selected][0])
+          .then(() => notify('图片已复制'))
+          .catch((error) => notify(error.message));
+        return;
+      }
       if (e.code === 'Space' && active && view !== 'trash') {
         e.preventDefault();
         setPreviewId(active.id);
@@ -803,7 +438,22 @@ function App() {
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [session, active, selected, modal, previewId, category, importing, assets]);
+  }, [
+    session,
+    active,
+    selected,
+    modal,
+    previewId,
+    category,
+    importing,
+    assets,
+    view,
+    query,
+    kind,
+    rating,
+    sort,
+    tag,
+  ]);
   const select = (event, asset, index) => {
     if (batchBusy) return;
     selectionId.current++;
@@ -1001,7 +651,19 @@ function App() {
             <IconButton magnetic title="刷新素材" onClick={() => refresh()}>
               <RefreshCw size={16} />
             </IconButton>
-            <IconButton title="导入文件夹" disabled={importing || view==='trash'} onClick={async()=>{try{await addFiles(await bridge.chooseImportDirectory());}catch(error){notify(error.message);}}}><FolderPlus size={17}/></IconButton>
+            <IconButton
+              title="导入文件夹"
+              disabled={importing || view === 'trash'}
+              onClick={async () => {
+                try {
+                  await addFiles(await bridge.chooseImportDirectory());
+                } catch (error) {
+                  notify(error.message);
+                }
+              }}
+            >
+              <FolderPlus size={17} />
+            </IconButton>
             <button
               className="primary"
               disabled={importing || view === 'trash'}
@@ -1104,6 +766,20 @@ function App() {
                 `已选 ${selected.size} / ${total} 项`
               )}
             </span>
+            {view !== 'trash' && selected.size === 1 && active?.kind === 'image' && (
+              <button
+                title="复制图片 · Ctrl+C"
+                onClick={() =>
+                  bridge
+                    .copyImage([...selected][0])
+                    .then(() => notify('图片已复制'))
+                    .catch((error) => notify(error.message))
+                }
+              >
+                <Copy size={14} />
+                复制图片
+              </button>
+            )}
           </div>
         }
         {tag && (
@@ -1289,56 +965,20 @@ function App() {
           </span>
           <span>Space 预览 · Ctrl V 粘贴</span>
         </footer>
-        {scanning && <div className="upload-panel"><header><LoadingStatus label="正在扫描文件夹与子文件" delay={0}/></header></div>}
-        {queue.length > 0 && (
+        {scanning && (
           <div className="upload-panel">
             <header>
-              {importing ? (
-                <LoadingStatus label="正在导入素材" delay={0} />
-              ) : (
-                <strong>导入结果</strong>
-              )}
-              <span className="upload-count">
-                {queue.filter((x) => ['success', 'duplicate'].includes(x.status)).length} /{' '}
-                {queue.length}
-              </span>
-              {!importing && (
-                <IconButton title="关闭导入结果" onClick={() => setQueue([])}>
-                  <X size={15} />
-                </IconButton>
-              )}
+              <LoadingStatus label="正在扫描文件夹与子文件" delay={0} />
             </header>
-            <div>
-              {queue.map((item, index) => (
-                <div className={`upload-item ${item.status}`} key={index}>
-                  <span title={item.file.path || item.name}>
-                    {item.name}
-                  </span>
-                  {item.status === 'uploading' ? (
-                    <span>导入中</span>
-                  ) : item.status === 'failed' ? (
-                    <span title={item.error}>失败</span>
-                  ) : item.status === 'duplicate' ? (
-                    '已存在'
-                  ) : item.status === 'success' ? (
-                    <Check size={14} />
-                  ) : (
-                    <span>等待</span>
-                  )}
-                  {item.status === 'failed' && <small>{item.error}</small>}
-                </div>
-              ))}
-            </div>
-            {!importing && queue.some((x) => x.status === 'failed') && (
-              <button
-                onClick={() =>
-                  addFiles(queue.filter((x) => x.status === 'failed').map((x) => x.file))
-                }
-              >
-                重试失败项
-              </button>
-            )}
           </div>
+        )}
+        {queue.length > 0 && (
+          <ImportProgress
+            queue={queue}
+            importing={importing}
+            onClose={() => setQueue([])}
+            onRetry={addFiles}
+          />
         )}
       </main>
       {active ? (
@@ -1375,13 +1015,11 @@ function App() {
         <DialogContent
           modal={modal}
           close={() => setModal(null)}
-          session={session}
           summary={summary}
           selected={selectedIds}
           api={api}
           refresh={refresh}
           notify={notify}
-          category={category}
           onFilterTag={(id) => {
             setTag(id);
             setCategory('');
@@ -1407,290 +1045,11 @@ function App() {
         />
       )}
       {toast && (
-        <div role="status" className="toast">
+        <div role="status" className={`toast ${toast === '图片已复制' ? 'copy-toast' : ''}`}>
           {toast}
         </div>
       )}
     </div>
-  );
-}
-function DialogContent({
-  modal,
-  close,
-  session,
-  summary,
-  selected,
-  api,
-  refresh,
-  notify,
-  category,
-  onFilterTag,
-}) {
-  const [text, setText] = useState(''),
-    [chosen, setChosen] = useState(new Set()),
-    [rating, setRating] = useState(0),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [storage, setStorage] = useState(null);
-  const run = async (fn) => {
-    setBusy(true);
-    setError('');
-    try {
-      await fn();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  useEffect(() => {
-    if (modal.type === 'settings') {
-      bridge
-        .storageInfo()
-        .then(setStorage)
-        .catch((e) => setError(e.message));
-    }
-  }, []);
-  const paths = summary.categories.map((c) => {
-    let names = [c.name],
-      p = c.parent_id;
-    while (p) {
-      const item = summary.categories.find((x) => x.id === p);
-      if (!item) break;
-      names.unshift(item.name);
-      p = item.parent_id;
-    }
-    return { ...c, path: names.join(' / ') };
-  });
-  const titles = {
-    tags: '添加标签',
-    categories: '添加到分类',
-    rating: '设置我的评分',
-    'tag-filter': '按标签检索',
-    settings: '设置',
-    confirm: modal.title,
-  };
-  const submit = async () => {
-    const body = {
-      ids: selected,
-      ...(modal.type === 'tags'
-        ? {
-            tags: [
-              ...new Set([
-                ...chosen,
-                ...text
-                  .split(/[,，\n]/)
-                  .map((x) => x.trim())
-                  .filter(Boolean),
-              ]),
-            ],
-          }
-        : modal.type === 'categories'
-          ? { categories: [...chosen] }
-          : { rating }),
-    };
-    try {
-      for (let offset = 0; offset < selected.length; offset += 200)
-        await api('/api/assets/batch', 'POST', {
-          ...body,
-          ids: selected.slice(offset, offset + 200),
-        });
-    } catch (error) {
-      await refresh();
-      throw error;
-    }
-    await refresh();
-    notify('整理已保存');
-    close();
-  };
-  return (
-    <Modal
-      title={titles[modal.type]}
-      subtitle={
-        ['tags', 'categories', 'rating'].includes(modal.type)
-          ? `为 ${selected.length} 个素材添加信息，保留其他已有内容。`
-          : null
-      }
-      onClose={busy ? () => {} : close}
-      wide={modal.type === 'settings'}
-    >
-      {modal.type === 'confirm' ? (
-        <>
-          <p className="confirm-text">{modal.text}</p>
-          <div className="modal-actions">
-            <button onClick={close}>取消</button>
-            <button
-              disabled={busy}
-              className={modal.danger ? 'danger' : 'primary'}
-              onClick={() => run(modal.action)}
-            >
-              {busy ? <LoadingStatus label="处理中" compact delay={0} /> : '确认'}
-            </button>
-          </div>
-        </>
-      ) : modal.type === 'tags' ? (
-        <>
-          <label>
-            输入标签，用逗号分隔
-            <input
-              autoFocus
-              placeholder="例如：现代、木饰面、暖色"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </label>
-          <p className="section-label">已有标签</p>
-          <div className="tag-picker">
-            {summary.tags.map((tag) => (
-              <button
-                key={tag.id}
-                className={chosen.has(tag.name) ? 'selected' : ''}
-                onClick={() => {
-                  const next = new Set(chosen);
-                  next.has(tag.name) ? next.delete(tag.name) : next.add(tag.name);
-                  setChosen(next);
-                }}
-              >
-                {chosen.has(tag.name) && <Check size={12} />} {tag.name}
-              </button>
-            ))}
-            {!summary.tags.length && <span className="muted">尚无我的标签，输入即可创建。</span>}
-          </div>
-          <div className="modal-actions">
-            <button onClick={close}>取消</button>
-            <button disabled={busy} className="primary" onClick={() => run(submit)}>
-              添加标签
-            </button>
-          </div>
-        </>
-      ) : modal.type === 'categories' ? (
-        <>
-          <input
-            aria-label="搜索分类"
-            placeholder="搜索分类…"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <div className="category-picker">
-            {paths
-              .filter((c) => c.path.includes(text))
-              .map((c) => (
-                <label key={c.id} className="checkbox">
-                  <input
-                    type="checkbox"
-                    checked={chosen.has(c.id)}
-                    onChange={() => {
-                      const next = new Set(chosen);
-                      next.has(c.id) ? next.delete(c.id) : next.add(c.id);
-                      setChosen(next);
-                    }}
-                  />
-                  {c.path}
-                </label>
-              ))}
-          </div>
-          <div className="modal-actions">
-            <button onClick={close}>取消</button>
-            <button disabled={busy || !chosen.size} className="primary" onClick={() => run(submit)}>
-              添加分类
-            </button>
-          </div>
-        </>
-      ) : modal.type === 'rating' ? (
-        <>
-          <div className="rating-picker">
-            <Stars value={rating} onChange={setRating} />
-            <p>{rating ? `${rating} 星` : '未评分（清除评分）'}</p>
-          </div>
-          <div className="modal-actions">
-            <button onClick={close}>取消</button>
-            <button disabled={busy} className="primary" onClick={() => run(submit)}>
-              保存评分
-            </button>
-          </div>
-        </>
-      ) : modal.type === 'tag-filter' ? (
-        <>
-          <input
-            placeholder="搜索我的标签…"
-            autoFocus
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <div className="tag-picker">
-            {summary.tags
-              .filter((t) => t.count > 0 && t.name.includes(text))
-              .map((t) => (
-                <button key={t.id} onClick={() => onFilterTag(t.id)}>
-                  {t.name}
-                  <small>{t.count}</small>
-                </button>
-              ))}
-            {!summary.tags.some((t) => t.count > 0) && (
-              <span className="muted">给素材添加标签后，即可在这里检索。</span>
-            )}
-          </div>
-        </>
-      ) : modal.type === 'settings' ? (
-        <>
-          <div className="storage-block">
-            <h3>
-              <HardDrive size={16} />
-              素材库位置
-            </h3>
-            <code>{storage?.root || '读取中…'}</code>
-            <p>原文件、缩略图、标签和分类均存放在此目录。</p>
-          </div>
-          <p className="hint-text">
-            选择一个空的本地文件夹。迁移完成后自动切换；旧库保留，确认新库正常后可自行清理。迁移期间请勿关闭程序，并预留足够磁盘空间。
-          </p>
-          <button
-            className="primary"
-            disabled={busy || !storage}
-            onClick={() =>
-              run(async () => {
-                const target = await bridge.chooseDirectory();
-                if (!target) return;
-                setStorage((s) => ({ ...s, target }));
-              })
-            }
-          >
-            选择新的存储位置
-          </button>
-          {storage?.target && (
-            <div className="storage-block">
-              <h3>准备迁移至</h3>
-              <code>{storage.target}</code>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    const result = await bridge.migrateStorage(storage.target);
-                    setStorage(await bridge.storageInfo());
-                    await refresh();
-                    notify('迁移完成，已切换到新位置；旧库保留');
-                  })
-                }
-              >
-                {busy ? (
-                  <LoadingStatus label="正在复制与校验，请勿关闭" compact delay={0} />
-                ) : (
-                  '确认迁移整个素材库'
-                )}
-              </button>
-            </div>
-          )}
-          <p className="hint-text">删除分类及其子分类会保留素材；回收站内永久删除由你直接操作。</p>
-        </>
-      ) : null}
-      {error && (
-        <div className="error">
-          <AlertCircle size={15} />
-          {error}
-        </div>
-      )}
-    </Modal>
   );
 }
 createRoot(document.getElementById('root')).render(

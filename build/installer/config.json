@@ -1,0 +1,38 @@
+{
+  "appId": "local.personal.assetlibrary",
+  "productName": "素材库",
+  "directories": {
+    "output": "release/${version}-installer"
+  },
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "ui/assets/logo.ico",
+    "signAndEditExecutable": true,
+    "signExecutable": false
+  },
+  "nsis": {
+    "artifactName": "个人素材库-${version}-安装版-${arch}.exe",
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "perMachine": false,
+    "selectPerMachineByDefault": false,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "素材库",
+    "uninstallDisplayName": "素材库 ${version}",
+    "deleteAppDataOnUninstall": false,
+    "runAfterFinish": true,
+    "installerLanguages": [
+      "zh_CN"
+    ],
+    "language": "2052",
+    "include": "build/installer/uninstall.nsh"
+  }
+}

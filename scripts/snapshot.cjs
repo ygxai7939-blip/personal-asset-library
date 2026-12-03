@@ -18,6 +18,7 @@ const versions = path.resolve(process.env.ASSET_VERSION_DIR || path.join(root, '
     'vendor',
     'licenses',
     'scripts',
+    'build',
     'package.json',
     'package-lock.json',
     'README.md',

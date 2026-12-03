@@ -38,6 +38,7 @@ function openStore(dataDir, mediaDir) {
     CREATE INDEX IF NOT EXISTS asset_categories_category ON asset_categories(category_id,asset_id);
     CREATE INDEX IF NOT EXISTS asset_tags_tag ON asset_tags(tag_id,asset_id);
     CREATE INDEX IF NOT EXISTS assets_kind ON assets(kind,rating);
+    CREATE INDEX IF NOT EXISTS categories_parent ON categories(parent_id);
   `);
   db.exec(
     "CREATE TABLE IF NOT EXISTS category_styles (category_id TEXT PRIMARY KEY REFERENCES categories(id) ON DELETE CASCADE, icon TEXT NOT NULL DEFAULT 'folder', color TEXT NOT NULL DEFAULT '')",
@@ -127,13 +128,9 @@ function openStore(dataDir, mediaDir) {
     return db
       .prepare(
         `WITH RECURSIVE tree(root,id) AS (SELECT id,id FROM categories UNION ALL SELECT t.root,c.id FROM tree t JOIN categories c ON c.parent_id=t.id)
-      SELECT c.*, (SELECT COUNT(DISTINCT a.id) FROM tree t JOIN asset_categories ac ON ac.category_id=t.id JOIN assets a ON a.id=ac.asset_id WHERE t.root=c.id AND a.deleted_at IS NULL) count FROM categories c ORDER BY c.created_at,c.name`,
+      SELECT c.*, s.icon, s.color, (SELECT COUNT(DISTINCT a.id) FROM tree t JOIN asset_categories ac ON ac.category_id=t.id JOIN assets a ON a.id=ac.asset_id WHERE t.root=c.id AND a.deleted_at IS NULL) count FROM categories c LEFT JOIN category_styles s ON s.category_id=c.id ORDER BY c.created_at,c.name`,
       )
-      .all()
-      .map((c) => ({
-        ...c,
-        ...db.prepare('SELECT icon,color FROM category_styles WHERE category_id=?').get(c.id),
-      }));
+      .all();
   }
   const assetSelect = `SELECT a.*, u.display_name uploaded_by,
     COALESCE((SELECT json_group_array(json_object('id',t.id,'name',t.name)) FROM asset_tags at JOIN tags t ON t.id=at.tag_id WHERE at.asset_id=a.id),'[]') tags,

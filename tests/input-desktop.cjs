@@ -107,15 +107,13 @@ const assert = require('node:assert/strict');
     await page.getByText('剪贴板图片已存在，已复用', { exact: true }).waitFor();
     assert.equal(await page.locator('.asset-card').count(), 3);
     await page.evaluate(() => {
-      document
-        .querySelector('.workspace')
-        .dispatchEvent(
-          new DragEvent('drop', {
-            dataTransfer: new DataTransfer(),
-            bubbles: true,
-            cancelable: true,
-          }),
-        );
+      document.querySelector('.workspace').dispatchEvent(
+        new DragEvent('drop', {
+          dataTransfer: new DataTransfer(),
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
     });
     await page.getByText(/没有读取到拖入的文件/).waitFor();
     assert.deepEqual(errors, []);

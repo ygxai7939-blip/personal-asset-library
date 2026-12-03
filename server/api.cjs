@@ -9,6 +9,7 @@ const { backup } = require('node:sqlite');
 const { openStore, now, digest, passwordHash } = require('./store.cjs');
 const { importFile, createPreviewQueue, objectPath, thumbPath } = require('./media.cjs');
 const { version: APP_VERSION } = require('../package.json');
+const { MAX_FILE_BYTES } = require('./media-formats.cjs');
 
 // Case-insensitive because Windows paths are; equal paths count as nested.
 function nested(parent, child) {
@@ -61,7 +62,7 @@ async function createLibraryServer(options) {
     try {
       marker = await fsp.readFile(markerPath, 'utf8');
     } catch {
-      throw Object.assign(new Error('素材根目录暂不可访问，已停止写入，请检查 NAS'), {
+      throw Object.assign(new Error('素材目录暂不可访问，已停止写入，请检查磁盘连接'), {
         status: 503,
       });
     }
@@ -209,7 +210,7 @@ async function createLibraryServer(options) {
     try {
       await fsp.access(file);
     } catch {
-      return res.status(503).json({ error: '原文件暂不可访问，请检查 NAS 连接或联系管理员' });
+      return res.status(503).json({ error: '原文件暂不可访问，请检查素材库磁盘连接' });
     }
     res.set('Content-Type', asset.mime);
     res.set('Cache-Control', 'private, no-store');
@@ -232,7 +233,7 @@ async function createLibraryServer(options) {
   });
   const upload = multer({
     dest: path.join(dataDir, 'uploads'),
-    limits: { fileSize: 2 * 1024 ** 3, files: 1, fields: 5, fieldSize: 8192 },
+    limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 5, fieldSize: 8192 },
   });
   app.post('/api/assets/import', (req, res, next) => {
     activeImports++;
@@ -248,10 +249,6 @@ async function createLibraryServer(options) {
           await requireStorage();
           const categories = strings(JSON.parse(req.body.categories || '[]')),
             tags = strings(JSON.parse(req.body.tags || '[]'));
-          // Fail early before writing any NAS objects if category references are invalid.
-          for (const id of categories)
-            if (!store.db.prepare('SELECT id FROM categories WHERE id=?').get(id))
-              throw new Error('分类不存在，请刷新');
           const result = await importFile(store, req.file.path, {
             dataDir,
             mediaDir,
@@ -359,6 +356,7 @@ async function createLibraryServer(options) {
     maintenance = true;
     try {
       await requireStorage();
+      await queue.discard(ids);
       for (const asset of assets) {
         // Retain the database entry if deleting the original fails (e.g. NAS offline).
         // An original that is already gone under a verified root must not block cleanup forever.
@@ -557,7 +555,7 @@ async function createLibraryServer(options) {
       : error.code === 'LIMIT_FILE_SIZE'
         ? '单文件上限为 2 GB'
         : /^E[A-Z]+:/.test(error.message)
-          ? '文件操作失败，请检查服务电脑或 NAS 连接、权限和空间'
+          ? '文件操作失败，请检查磁盘连接、权限和剩余空间'
           : error.message || '操作失败';
     res.status(status).json({ error: safe });
   });
@@ -581,6 +579,7 @@ async function createLibraryServer(options) {
     )
     .all())
     queue.enqueue(asset.id);
+  let closing;
   return {
     app,
     personalSession,
@@ -588,10 +587,18 @@ async function createLibraryServer(options) {
     httpServer,
     waitForPreviews: () => queue.idle(),
     url: `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${httpServer.address().port}`,
-    async close() {
-      await new Promise((resolve) => httpServer.close(resolve));
-      await queue.stop();
-      store.close();
+    close() {
+      if (!closing)
+        closing = (async () => {
+          maintenance = true;
+          await new Promise((resolve) => httpServer.close(resolve));
+          // A disconnected upload client can leave its async copy/hash operation
+          // running after its HTTP socket closes. Keep SQLite open until it ends.
+          while (activeImports) await new Promise((resolve) => setTimeout(resolve, 20));
+          await queue.stop();
+          store.close();
+        })();
+      return closing;
     },
   };
 }

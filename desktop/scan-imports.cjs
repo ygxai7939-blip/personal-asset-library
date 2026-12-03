@@ -1,25 +1,7 @@
 'use strict';
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const EXTENSIONS = new Set([
-  'jpg',
-  'jpeg',
-  'png',
-  'webp',
-  'gif',
-  'tif',
-  'tiff',
-  'avif',
-  'heic',
-  'heif',
-  'bmp',
-  'mp4',
-  'mov',
-  'm4v',
-  'webm',
-  'mkv',
-  'avi',
-]);
+const { fileKind } = require('../server/media-formats.cjs');
 async function scanImports(roots, { maxFiles = 20000, maxEntries = 50000 } = {}) {
   const files = [],
     warnings = [];
@@ -53,7 +35,7 @@ async function scanImports(roots, { maxFiles = 20000, maxEntries = 50000 } = {})
       children.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
       for (const child of children) await visit(path.join(file, child.name), [...folders, name]);
     } else if (stat.isFile()) {
-      if (!EXTENSIONS.has(path.extname(file).slice(1).toLowerCase())) {
+      if (!fileKind(path.extname(file).slice(1).toLowerCase())) {
         skipped++;
         return;
       }

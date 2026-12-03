@@ -50,6 +50,15 @@ export default function Masonry({ items, columnWidth = 220, gap = 12, renderItem
     () => layoutOf(items, width, columnWidth, gap, measured),
     [items, width, columnWidth, gap, measured],
   );
+  useEffect(() => {
+    const live = new Set(items.map((item) => item.id));
+    setMeasured((old) => {
+      const entries = Object.entries(old);
+      return entries.every(([id]) => live.has(id))
+        ? old
+        : Object.fromEntries(entries.filter(([id]) => live.has(id)));
+    });
+  }, [items]);
   useLayoutEffect(() => {
     const element = root.current;
     const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));

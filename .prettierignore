@@ -1,0 +1,8 @@
+node_modules/
+release/
+.qa/
+.versions/
+vendor/
+ui/bundle.js
+build/installer/program-files.json
+build/installer/uninstall.nsh
