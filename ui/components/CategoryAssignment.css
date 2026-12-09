@@ -1,0 +1,114 @@
+.modal.category-assignment {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow: hidden;
+}
+.category-search {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 9px;
+  padding: 0 12px;
+  margin-top: 4px;
+  min-height: 38px;
+  border-radius: 11px;
+  color: #aaa;
+  background: #383838;
+}
+.modal.category-assignment .category-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+.category-search:focus-within {
+  box-shadow: 0 0 0 1px #ffffff40;
+}
+.category-tree-picker {
+  min-height: 180px;
+  height: min(392px, calc(100vh - 325px));
+  overflow: auto;
+  margin-top: 12px;
+  padding: 0 4px;
+  scrollbar-gutter: stable;
+}
+.branched-menu--selection {
+  min-width: 180px;
+}
+.branched-menu--selection .branched-menu__row {
+  height: 34px;
+}
+.branched-menu--selection .branched-menu__item {
+  gap: 9px;
+  padding-right: 7px;
+  font-size: 13px;
+}
+.branched-menu--selection .branched-menu__row:hover {
+  background: #ffffff05;
+}
+.branched-menu--selection .branched-menu__row[data-active] {
+  font-weight: 500;
+}
+.branched-menu__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  border: 1px solid #686868;
+  border-radius: 5px;
+  color: #303030;
+}
+.branched-menu__check[data-checked='true'],
+.branched-menu__check[data-checked='mixed'] {
+  border-color: transparent;
+  background: #d6d6d6;
+}
+.branched-menu__check[data-kind='radio'] {
+  border-radius: 50%;
+}
+.branched-menu__check[data-kind='radio'] i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #303030;
+}
+.category-change-count {
+  flex: 1;
+  align-self: center;
+  color: #aaa;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.category-picker-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  margin: 0;
+  color: #a6a6a6;
+  font-size: 12px;
+}
+.category-selection-hint {
+  margin: 9px 6px 0;
+  color: #aaa;
+  font-size: 11px;
+}
+.modal.category-assignment .modal-actions {
+  flex-shrink: 0;
+  margin-top: 18px;
+}
+.modal.category-assignment .error {
+  flex-shrink: 0;
+}

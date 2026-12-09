@@ -107,7 +107,15 @@ export function WindowChrome() {
     </header>
   );
 }
-export function Modal({ title, subtitle, children, onClose, wide = false }) {
+export function Modal({
+  title,
+  subtitle,
+  children,
+  onClose,
+  wide = false,
+  busy = false,
+  className = '',
+}) {
   return (
     <div
       className="modal-backdrop"
@@ -116,9 +124,10 @@ export function Modal({ title, subtitle, children, onClose, wide = false }) {
       }}
     >
       <section
-        className={`modal ${wide ? 'wide' : ''}`}
+        className={`modal ${wide ? 'wide' : ''} ${className}`}
         role="dialog"
         aria-modal="true"
+        aria-busy={busy || undefined}
         aria-label={title}
       >
         <header>
@@ -178,6 +187,7 @@ export function Thumbnail({ asset, onMeasure }) {
           ref={imageRef}
           loading="lazy"
           src={source}
+          draggable={false}
           onLoad={(e) => {
             setImageState({ source, status: 'ready' });
             onMeasure?.(e.currentTarget.naturalHeight / e.currentTarget.naturalWidth);

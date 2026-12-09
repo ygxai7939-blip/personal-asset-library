@@ -67,7 +67,11 @@ const { LocalLibrary } = require('../desktop/local-library.cjs');
     await toolbar.getByRole('button', { name: '全部选择', exact: true }).click();
     await toolbar.getByText('已选 205 / 205 项', { exact: true }).waitFor();
     await page.screenshot({ path: path.join(qa, 'all-selected.png') });
-    await page.locator('.batchbar').getByRole('button', { name: '恢复', exact: true }).click();
+    await page.locator('.asset-card').first().click({ button: 'right' });
+    await page
+      .getByRole('menu', { name: '素材操作', exact: true })
+      .getByRole('menuitem', { name: '恢复素材', exact: true })
+      .click();
     await toolbar.getByText('已选 0 / 0 项', { exact: true }).waitFor();
     const meta = await page.evaluate(() => window.library.request('/api/summary'));
     assert.equal(meta.stats.trash, 0);

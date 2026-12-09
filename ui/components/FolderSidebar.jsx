@@ -263,6 +263,7 @@ export default function FolderSidebar({
   }, [menu]);
   useEffect(() => {
     const key = (e) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape') {
         if (menu) {
           close();
@@ -283,7 +284,12 @@ export default function FolderSidebar({
       } else if (e.altKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         beginCreate(selected?.id || null);
-      } else if (e.key === 'F2' && selected) {
+      } else if (
+        e.key === 'F2' &&
+        selected &&
+        (document.activeElement?.closest('.folder-sidebar-tree') ||
+          !document.querySelector('.asset-card.selected'))
+      ) {
         e.preventDefault();
         beginRename(selected);
       } else if (

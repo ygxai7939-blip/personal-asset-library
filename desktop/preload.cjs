@@ -33,14 +33,28 @@ contextBridge.exposeInMainWorld('library', {
         return '';
       }
     });
-    await call('register-drops', paths.filter(Boolean));
+    const registered = await call('register-drops', paths.filter(Boolean));
+    if (registered === null) return null;
     return paths;
   },
   uploadBytes: (file, categories) => call('upload-bytes', file, categories),
   uploadFile: (file, categories) => call('upload-file', file, categories),
   pasteImage: (categories) => call('paste-image', categories),
   copyImage: (id) => call('copy-image', id),
-  download: (id, name) => call('download', id, name),
+  exportSelection: (payload) => call('export-selection', payload),
+  onSelectionExportProgress: (callback) => {
+    const listener = (_event, progress) => callback(progress);
+    ipcRenderer.on('selection-export-progress', listener);
+    return () => ipcRenderer.removeListener('selection-export-progress', listener);
+  },
+  prepareImageDrag: (id) => call('prepare-image-drag', id),
+  startImageDrag: (id) => ipcRenderer.send('start-image-drag', id),
+  onImageDragStatus: (callback) => {
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on('image-drag-status', listener);
+    return () => ipcRenderer.removeListener('image-drag-status', listener);
+  },
+  revealAsset: (id) => call('reveal-asset', id),
   openSource: (url) => call('open-source', url),
   previewWindow: (id) => call('preview-window', id),
   pinPreview: (pinned) => call('pin-preview', pinned),

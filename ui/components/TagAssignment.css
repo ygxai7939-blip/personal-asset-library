@@ -1,0 +1,217 @@
+.modal.tag-assignment {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  padding: 26px;
+  gap: 24px;
+  overflow: hidden;
+}
+.modal.tag-assignment > header {
+  flex-shrink: 0;
+  margin: 0;
+  align-items: flex-start;
+}
+.modal.tag-assignment > header h2 {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+.modal.tag-assignment > header p {
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 7px 0 0;
+  color: #aaa;
+}
+.tag-assignment-body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 0;
+  overflow: auto;
+  padding: 1px;
+}
+.tag-input-group {
+  flex-shrink: 0;
+}
+.tag-search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: #383838;
+  color: #aaa;
+}
+.modal.tag-assignment .tag-search-field input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 42px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #e8e8e8;
+  box-shadow: none;
+  outline: none;
+  font-size: 13px;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+.tag-search-field:focus-within {
+  box-shadow: 0 0 0 1px #ffffff40;
+}
+.tag-input-help {
+  margin: 8px 2px 0;
+  color: #919191;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.tag-create-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: #ffffff05;
+  color: #d2d2d2;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.tag-create-option span {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.tag-create-option:hover {
+  background: #ffffff0b;
+}
+.tag-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 20px;
+  margin-bottom: 12px;
+}
+.tag-section-heading h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #bcbcbc;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.tag-section-heading h3 small {
+  color: #919191;
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.tag-clear-draft {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #aaa;
+  font-size: 11px;
+}
+.tag-clear-draft:hover {
+  color: #e6e6e6;
+  background: transparent;
+}
+.tag-options,
+.tag-draft-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 1px;
+}
+.tag-option,
+.tag-draft-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  max-width: 100%;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 10px;
+  background: #373737;
+  color: #c8c8c8;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.tag-option > span,
+.tag-draft-chip > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.tag-option:hover:not(:disabled) {
+  background: #484848;
+  color: #f0f0f0;
+}
+.tag-option[data-applied] {
+  background: #343434;
+  color: #b2b2b2;
+  opacity: 1;
+  cursor: default;
+}
+.tag-option small {
+  flex-shrink: 0;
+  color: #999;
+  font-size: 10px;
+}
+.tag-option > svg {
+  flex-shrink: 0;
+}
+.tag-draft-chip {
+  background: #484848;
+  color: #ededed;
+}
+.tag-draft-chip > button {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #aaa;
+}
+.tag-draft-chip > button:hover {
+  background: #ffffff16;
+  color: #eee;
+}
+.tag-library-empty {
+  margin: 0;
+  color: #969696;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.modal.tag-assignment .modal-actions {
+  flex-shrink: 0;
+  gap: 8px;
+  margin: 0;
+}
+.modal.tag-assignment .modal-actions > button {
+  min-height: 34px;
+  padding: 8px 17px;
+  font-size: 12px;
+}
+.modal.tag-assignment .error {
+  margin: 10px 0 0;
+  line-height: 1.6;
+}

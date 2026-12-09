@@ -11,6 +11,7 @@ const {
   ClipboardItem,
   screen,
   Menu,
+  nativeImage,
 } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -23,8 +24,6 @@ if (process.env.ASSET_CONFIG_DIR) {
     path.join(path.resolve(process.env.ASSET_CONFIG_DIR), 'electron-profile'),
   );
 }
-const { Readable } = require('node:stream');
-const { pipeline } = require('node:stream/promises');
 const { openAsBlob } = require('node:fs');
 protocol.registerSchemesAsPrivileged([
   {
@@ -53,6 +52,20 @@ const configPath = path.join(configDir, 'desktop.json');
 const chosenDirectories = new Set();
 const { bindWindowChrome, registerWindowChrome } = require('./window-chrome.cjs');
 const { LocalLibrary } = require('./local-library.cjs');
+const { DragExportCache } = require('./drag-export.cjs');
+const { exportName } = require('./export-name.cjs');
+const { createDragPreview } = require('./drag-preview.cjs');
+const {
+  collectSelection,
+  exportArchivePath,
+  exportSelectionZip,
+} = require('./selection-export.cjs');
+const { objectPath, thumbPath } = require('../server/media.cjs');
+const dragExports = new DragExportCache(
+  process.env.ASSET_CONFIG_DIR
+    ? path.join(configDir, 'drag-exports')
+    : path.join(app.getPath('temp'), 'personal-asset-library-drag'),
+);
 const localLibrary = new LocalLibrary(
   configPath,
   process.env.ASSET_LIBRARY_DIR || path.join(app.getPath('userData'), 'library'),
@@ -139,7 +152,14 @@ function handle(channel, action) {
       if (channel === 'migrate-storage' && activeWrites)
         throw new Error('请等当前导入或整理操作完成后再迁移');
       write =
-        ['upload-file', 'upload-bytes', 'paste-image', 'prepare-import'].includes(channel) ||
+        [
+          'upload-file',
+          'upload-bytes',
+          'paste-image',
+          'prepare-import',
+          'prepare-image-drag',
+          'export-selection',
+        ].includes(channel) ||
         (channel === 'request' && args[1] && args[1] !== 'GET');
       if (write) activeWrites++;
       operation = Promise.resolve().then(() => action(...args));
@@ -192,6 +212,8 @@ handle('choose-files', async () => {
 // Paths submitted by the preload come only from the dropped File objects, never from parsed clipboard text.
 handle('register-drops', (paths) => {
   if (!Array.isArray(paths) || paths.length > 500) throw new Error('一次最多添加 500 个文件');
+  // Dragging a library image back over this same window is not a new import.
+  if (paths.some((p) => typeof p === 'string' && dragExports.owns(p))) return null;
   for (const p of paths) {
     if (typeof p !== 'string' || !path.isAbsolute(p)) throw new Error('文件路径不正确');
     pendingPaths.add(p);
@@ -288,6 +310,60 @@ handle('paste-image', async (categories = []) => {
   const name = `粘贴图片_${new Date().toISOString().replace(/[:.]/g, '-')}.${image.extension}`;
   return importBytes(image.bytes, name, categories, image.type);
 });
+function imageForDrag(id) {
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) throw new Error('素材标识不正确');
+  const asset = localLibrary.server?.store.getAsset(id);
+  if (!asset || asset.kind !== 'image' || asset.deleted_at)
+    throw new Error('请选择未删除的图片拖出');
+  return asset;
+}
+handle('prepare-image-drag', async (id) => {
+  const asset = imageForDrag(id);
+  await dragExports.prepare(asset, objectPath(localLibrary.info().mediaDir, asset));
+  return { ready: true };
+});
+let draggingImage = false;
+ipcMain.on('start-image-drag', (event, id) => {
+  const sendStatus = (status) => {
+    try {
+      if (!event.sender.isDestroyed()) event.sender.send('image-drag-status', status);
+    } catch {}
+  };
+  try {
+    guard(event);
+    if (shuttingDown || localLibrary.busy) throw new Error('正在关闭或迁移素材库，请稍后拖出');
+    if (draggingImage) return;
+    imageForDrag(id);
+  } catch (error) {
+    sendStatus({ active: false, error: error.message });
+    return;
+  }
+  draggingImage = true;
+  activeWrites++;
+  sendStatus({ active: true });
+  const operation = (async () => {
+    try {
+      const asset = imageForDrag(id);
+      const location = localLibrary.info();
+      const prepared = await dragExports.prepare(asset, objectPath(location.mediaDir, asset));
+      imageForDrag(id); // A pending copy must not export an image trashed meanwhile.
+      if (event.sender.isDestroyed()) return;
+      const preview = await createDragPreview(thumbPath(location.dataDir, asset)).catch(() =>
+        createDragPreview(path.join(__dirname, '../ui/assets/logo.png')),
+      );
+      const icon = nativeImage.createFromBuffer(preview);
+      event.sender.startDrag({ file: prepared.file, icon });
+      sendStatus({ active: false });
+    } catch (error) {
+      sendStatus({ active: false, error: error.message || '图片拖出失败，请重试' });
+    } finally {
+      draggingImage = false;
+      activeWrites--;
+    }
+  })();
+  operations.add(operation);
+  operation.finally(() => operations.delete(operation));
+});
 let copyingImage = false;
 handle('copy-image', async (id) => {
   if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) throw new Error('素材标识不正确');
@@ -305,7 +381,7 @@ handle('copy-image', async (id) => {
     let size = 0;
     for await (const chunk of response.body) {
       size += chunk.length;
-      if (size > 128 * 1024 * 1024) throw new Error('图片文件过大，请导出原文件后插入文档');
+      if (size > 128 * 1024 * 1024) throw new Error('图片文件过大，请拖出原图后插入文档');
       chunks.push(chunk);
     }
     const sharp = require('sharp');
@@ -314,9 +390,9 @@ handle('copy-image', async (id) => {
       .png()
       .toBuffer()
       .catch(() => {
-        throw new Error('此图片无法转换为剪贴板图像，或尺寸过大，请导出原文件后插入');
+        throw new Error('此图片无法转换为剪贴板图像，或尺寸过大，请拖出原图后插入');
       });
-    if (png.length > 64 * 1024 * 1024) throw new Error('剪贴板图片过大，请导出原文件后插入文档');
+    if (png.length > 64 * 1024 * 1024) throw new Error('剪贴板图片过大，请拖出原图后插入文档');
     await clipboard.write([
       new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) }),
     ]);
@@ -325,29 +401,81 @@ handle('copy-image', async (id) => {
     copyingImage = false;
   }
 });
-handle('download', async (id, name) => {
-  if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('素材标识不正确');
-  const result = await dialog.showSaveDialog(mainWindow, {
-    defaultPath: path.join(app.getPath('downloads'), path.basename(name)),
-  });
-  if (result.canceled) return null;
-  const response = await fetch(`${baseUrl}/api/assets/${id}/file`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!response.ok) throw new Error('下载失败，原文件暂不可访问');
-  const tmp = `${result.filePath}.${randomUUID()}.asset-part`;
+let exportingSelection = false,
+  lastExportPath = '';
+handle('export-selection', async (payload) => {
+  if (exportingSelection) throw new Error('正在导出，请稍候');
+  if (
+    !payload ||
+    typeof payload.requestId !== 'string' ||
+    !/^[a-f0-9-]{36}$/.test(payload.requestId)
+  )
+    throw new Error('导出请求无效');
+  exportingSelection = true;
   try {
-    await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(tmp, { flags: 'wx' }));
-    await fsp.rename(tmp, result.filePath);
+    const assets = collectSelection(localLibrary.server.store, payload.category, payload.ids);
+    const folder = localLibrary.server.store.db
+      .prepare('SELECT name FROM categories WHERE id=?')
+      .get(payload.category);
+    const today = new Date();
+    const date = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, '0'),
+      String(today.getDate()).padStart(2, '0'),
+    ].join('-');
+    const name = exportName({ name: `${folder.name}-素材-${date}`, extension: 'zip' });
+    const chosen = await dialog.showSaveDialog(mainWindow, {
+      title: '导出为文件',
+      buttonLabel: '保存',
+      defaultPath: path.join(
+        lastExportPath ? path.dirname(lastExportPath) : app.getPath('downloads'),
+        name,
+      ),
+      filters: [{ name: 'ZIP 压缩包', extensions: ['zip'] }],
+    });
+    if (chosen.canceled || !chosen.filePath) return null;
+    const filePath = await exportArchivePath(localLibrary.root, chosen.filePath);
+    lastExportPath = filePath;
+    let lastProgress = 0,
+      lastPhase = '';
+    const notifyProgress = (progress) => {
+      const now = Date.now();
+      if (
+        progress.completed !== 0 &&
+        progress.completed !== progress.total &&
+        progress.phase === lastPhase &&
+        now - lastProgress < 80
+      )
+        return;
+      lastProgress = now;
+      lastPhase = progress.phase;
+      try {
+        mainWindow?.webContents.send('selection-export-progress', {
+          requestId: payload.requestId,
+          ...progress,
+        });
+      } catch {
+        /* The file operation still drains during shutdown. */
+      }
+    };
+    return await exportSelectionZip(assets, localLibrary.info().mediaDir, filePath, notifyProgress);
   } finally {
-    await fsp.rm(tmp, { force: true }).catch(() => {});
+    exportingSelection = false;
   }
-  return result.filePath;
 });
 handle('open-source', async (url) => {
   const parsed = new URL(url);
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('仅支持网页地址');
   await shell.openExternal(parsed.href);
+});
+handle('reveal-asset', async (id) => {
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) throw new Error('素材标识不正确');
+  const asset = await request(`/api/assets/${id}`);
+  if (asset.deleted_at) throw new Error('请先恢复素材');
+  const file = objectPath(localLibrary.info().mediaDir, asset);
+  await fsp.access(file);
+  shell.showItemInFolder(file);
+  return { shown: true };
 });
 handle('preview-window', async (id) => {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('素材标识不正确');

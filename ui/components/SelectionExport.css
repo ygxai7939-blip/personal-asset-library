@@ -1,0 +1,80 @@
+.details > footer.selection-export-footer {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  padding: 12px 14px;
+  color: #c8c8c8;
+}
+.selection-export {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 9px;
+}
+.selection-export-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #a6a6a6;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.selection-export-caption small {
+  color: #c5c5c5;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.details > footer .selection-export-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 36px;
+}
+.selection-export-button .lattice-loader {
+  margin: 0 auto;
+}
+.modal.export-result {
+  width: min(480px, calc(100vw - 32px));
+}
+.export-result-summary {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #d5d5d5;
+}
+.export-result-directory {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #363636;
+  color: #aaa;
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.export-result-failures {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+  max-height: 260px;
+  overflow: auto;
+}
+.export-result-failures > div {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #353333;
+}
+.export-result-failures span {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: #d2d2d2;
+}
+.export-result-failures small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #c8a4a4;
+}

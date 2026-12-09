@@ -4,6 +4,8 @@
 
 经核查，SekerEagle 原项目的账号隔离与多服务部署不直接符合本项目的精简素材库需求，因此没有整体部署或整体分叉其后台。当前个人桌面版在原应用基础上增加本地生命周期、分类管理和库迁移。
 
+1.3.0 文件夹所选素材 ZIP 导出使用 [yazl 3.3.1](https://github.com/thejoshwolfe/yazl) 及 buffer-crc32 1.0.0（均为 MIT）。许可保存在 `licenses/yazl-LICENSE.txt`、`licenses/buffer-crc32-LICENSE.txt`，随应用分发。yauzl 3.4.0 仅用于开发检查 ZIP 内容，不属于运行时依赖。
+
 实际复用代码：
 
 - 来源：[Seker800/SekerEagle](https://github.com/Seker800/SekerEagle)

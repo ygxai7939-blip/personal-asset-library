@@ -1,0 +1,83 @@
+.asset-context-menu {
+  position: fixed;
+  z-index: 310;
+  width: 246px;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 6px;
+  border-radius: 15px;
+  background: #303030;
+  color: #e6e6e6;
+  box-shadow:
+    0 14px 50px #0007,
+    0 0 0 1px #ffffff09;
+  font-size: 12px;
+  animation: asset-menu-in 110ms ease-out;
+}
+.asset-menu-caption {
+  padding: 6px 10px 8px;
+  color: #a8a8a8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.asset-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.asset-menu-group + .asset-menu-group {
+  margin-top: 7px;
+}
+.asset-menu-group > button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 7px 9px;
+  border: 0 !important;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none !important;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+.asset-menu-group > button > span {
+  flex: 1;
+}
+.asset-menu-group > button:not(:disabled):hover,
+.asset-menu-group > button:focus-visible {
+  background: #464646;
+  outline: none;
+  color: #fff;
+}
+.asset-menu-group > button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.asset-menu-group > button.destructive {
+  color: #eaa7a7;
+}
+.asset-menu-group kbd {
+  color: #999;
+  font-family: inherit;
+  font-size: 10px;
+}
+@keyframes asset-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .asset-context-menu {
+    animation: none;
+  }
+}

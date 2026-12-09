@@ -2,7 +2,7 @@
 // MIT + Commons Clause: licenses/ReactBits-LICENSE.md at the application root.
 // Extend the upstream branch geometry and fold animation to real recursive categories.
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Folder, FolderOpen, MoreHorizontal } from 'lucide-react';
+import { Check, ChevronRight, Minus, MoreHorizontal } from 'lucide-react';
 import FolderIcon from './FolderIcon.jsx';
 
 const ROW = 32,
@@ -26,6 +26,7 @@ function BranchGroup({
   editBusy,
   onCommit,
   onCancel,
+  selection,
   root = false,
   visible = true,
 }) {
@@ -97,7 +98,8 @@ function BranchGroup({
       {items.map((item) => {
         const hasChildren = item.children.length > 0,
           isOpen = hasChildren && !collapsed.has(item.value),
-          selected = active === item.value,
+          checked = selection?.states.get(item.value) ?? false,
+          selected = selection ? checked !== false : active === item.value,
           onPath = activePath.has(item.value);
         return (
           <div
@@ -125,6 +127,7 @@ function BranchGroup({
                   className="branched-menu__toggle"
                   aria-label={`${isOpen ? '折叠' : '展开'}分类：${item.label}`}
                   aria-expanded={isOpen}
+                  disabled={selection?.disabled}
                   tabIndex={visible ? 0 : -1}
                   onClick={() => onToggle(item.value)}
                 >
@@ -146,29 +149,53 @@ function BranchGroup({
                   type="button"
                   className="branched-menu__item"
                   title={item.label}
-                  aria-current={selected ? 'page' : undefined}
+                  role={selection ? selection.kind || 'checkbox' : undefined}
+                  aria-checked={selection ? checked : undefined}
+                  aria-current={!selection && selected ? 'page' : undefined}
+                  disabled={selection?.disabled || selection?.isDisabled?.(item.value)}
                   data-active={selected ? '' : undefined}
                   tabIndex={visible ? 0 : -1}
                   onPointerDown={(e) => onFolderPointerDown?.(e, item.value)}
-                  onClick={() => onSelect(item.value)}
+                  onClick={() =>
+                    selection ? selection.onChange(item.value) : onSelect(item.value)
+                  }
                 >
                   <span className="branched-menu__icon" aria-hidden="true">
                     <FolderIcon name={item.icon} color={item.color} open={selected || isOpen} />
                   </span>
                   <span className="branched-menu__label">{item.label}</span>
-                  <small>{item.count ?? 0}</small>
+                  {selection ? (
+                    <span
+                      className="branched-menu__check"
+                      data-checked={checked}
+                      data-kind={selection.kind || 'checkbox'}
+                      aria-hidden="true"
+                    >
+                      {selection.kind === 'radio' ? (
+                        checked && <i />
+                      ) : checked === 'mixed' ? (
+                        <Minus size={12} />
+                      ) : (
+                        checked && <Check size={12} />
+                      )}
+                    </span>
+                  ) : (
+                    <small>{item.count ?? 0}</small>
+                  )}
                 </button>
               )}
-              <button
-                type="button"
-                className="category-more"
-                title={`管理「${item.label}」`}
-                aria-label={`管理「${item.label}」`}
-                tabIndex={visible ? 0 : -1}
-                onClick={(e) => onManage?.(item.value, e)}
-              >
-                <MoreHorizontal size={14} />
-              </button>
+              {!selection && onManage && (
+                <button
+                  type="button"
+                  className="category-more"
+                  title={`管理「${item.label}」`}
+                  aria-label={`管理「${item.label}」`}
+                  tabIndex={visible ? 0 : -1}
+                  onClick={(e) => onManage?.(item.value, e)}
+                >
+                  <MoreHorizontal size={14} />
+                </button>
+              )}
             </div>
             {hasChildren && (
               <div className="branched-menu__body" aria-hidden={!isOpen} inert={!isOpen}>
@@ -193,6 +220,7 @@ function BranchGroup({
                       editBusy={editBusy}
                       onCommit={onCommit}
                       onCancel={onCancel}
+                      selection={selection}
                       visible={visible && isOpen}
                     />
                   </div>
@@ -220,6 +248,7 @@ export default function BranchedMenu({
   editBusy,
   onCommit,
   onCancel,
+  selection,
 }) {
   const { items, parents } = useMemo(() => {
     const byParent = new Map(),
@@ -245,15 +274,25 @@ export default function BranchedMenu({
   }, [categories]);
   const activePath = useMemo(() => {
     const path = new Set();
-    let id = active;
-    while (id && !path.has(id)) {
-      path.add(id);
-      id = parents.get(id);
+    const starts = selection
+      ? [...selection.states].filter(([, state]) => state !== false).map(([id]) => id)
+      : [active];
+    for (let id of starts) {
+      while (id && !path.has(id)) {
+        path.add(id);
+        id = parents.get(id);
+      }
     }
     return path;
-  }, [active, parents]);
+  }, [active, parents, selection]);
   return (
-    <nav className="branched-menu" aria-label="我的分类">
+    <nav
+      className={`branched-menu${selection ? ' branched-menu--selection' : ''}`}
+      role={selection?.kind === 'radio' ? 'radiogroup' : undefined}
+      aria-label={
+        selection?.kind === 'radio' ? '目标文件夹' : selection ? '选择素材分类' : '我的分类'
+      }
+    >
       <BranchGroup
         items={items}
         root
@@ -270,6 +309,7 @@ export default function BranchedMenu({
         editBusy={editBusy}
         onCommit={onCommit}
         onCancel={onCancel}
+        selection={selection}
       />
     </nav>
   );

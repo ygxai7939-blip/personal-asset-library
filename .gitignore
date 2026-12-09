@@ -19,5 +19,7 @@ build/installer/resolved-config.json
 *.log
 *.asset-part
 *.sqlite*
+*.db
+*.db-*
 desktop.json
 ui/bundle.js

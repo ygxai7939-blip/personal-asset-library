@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Folder,
   Trash2,
   Plus,
   X,
-  Download,
+  Copy,
   Link,
   Pin,
   Maximize2,
@@ -18,17 +18,24 @@ const bridge = window.library;
 export default function Detail({
   asset,
   onUpdate,
-  onDownload,
+  onCopy,
   onPreview,
+  onPrepareDrag,
+  onDragOut,
+  onContextMenu,
   onAssign,
   onTrash,
   onRestore,
   onPurge,
   trash,
+  selectionExport,
 }) {
   const [name, setName] = useState(asset.name),
     [description, setDescription] = useState(asset.description),
     [source, setSource] = useState(asset.source_url);
+  useEffect(() => setName(asset.name), [asset.name]);
+  useEffect(() => setDescription(asset.description), [asset.description]);
+  useEffect(() => setSource(asset.source_url), [asset.source_url]);
   const save = (field, value, original) => {
     if (value !== original) onUpdate(asset.id, { [field]: value });
   };
@@ -46,7 +53,15 @@ export default function Detail({
         </IconButton>
       </div>
       <div className="detail-scroll">
-        <button className="detail-preview" onClick={() => onPreview(asset.id)} disabled={trash}>
+        <button
+          className="detail-preview"
+          onClick={() => onPreview(asset.id)}
+          disabled={trash}
+          draggable={asset.kind === 'image' && !trash}
+          onPointerDown={onPrepareDrag}
+          onDragStart={onDragOut}
+          onContextMenu={onContextMenu}
+        >
           <Thumbnail asset={asset} />
           <span className="preview-hint">
             <Maximize2 size={13} />
@@ -123,7 +138,7 @@ export default function Detail({
           <div className="section-label">
             分类
             {!trash && (
-              <IconButton title="添加分类" onClick={() => onAssign('categories')}>
+              <IconButton title="整理分类" onClick={() => onAssign('categories')}>
                 <Plus size={15} />
               </IconButton>
             )}
@@ -185,32 +200,35 @@ export default function Detail({
           </dl>
         </section>
       </div>
-      <footer>
-        {trash ? (
-          <>
-            <button className="primary" onClick={onRestore}>
-              <RotateCcw size={16} />
-              恢复素材
-            </button>
-            {onPurge && (
-              <button className="danger-text" onClick={onPurge}>
-                彻底删除
+      <footer className={selectionExport ? 'selection-export-footer' : ''}>
+        {selectionExport ||
+          (trash ? (
+            <>
+              <button className="primary" onClick={onRestore}>
+                <RotateCcw size={16} />
+                恢复素材
               </button>
-            )}
-          </>
-        ) : (
-          <>
-            <button className="primary" onClick={onDownload}>
-              <MagnetContent>
-                <Download size={16} />
-                导出原文件
-              </MagnetContent>
-            </button>
-            <IconButton title="移入回收站" onClick={onTrash}>
-              <Trash2 size={16} />
-            </IconButton>
-          </>
-        )}
+              {onPurge && (
+                <button className="danger-text" onClick={onPurge}>
+                  彻底删除
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              {asset.kind === 'image' && (
+                <button className="primary" onClick={onCopy}>
+                  <MagnetContent>
+                    <Copy size={16} />
+                    复制图片
+                  </MagnetContent>
+                </button>
+              )}
+              <IconButton title="移入回收站" onClick={onTrash}>
+                <Trash2 size={16} />
+              </IconButton>
+            </>
+          ))}
       </footer>
     </aside>
   );

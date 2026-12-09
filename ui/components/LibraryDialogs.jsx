@@ -1,19 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { Check, HardDrive, AlertCircle } from 'lucide-react';
+import { HardDrive, AlertCircle } from 'lucide-react';
 import { LoadingStatus, Modal, Stars } from './LibraryUI.jsx';
+import CategoryAssignment from './CategoryAssignment.jsx';
+import TagAssignment from './TagAssignment.jsx';
 const bridge = window.library;
 export default function DialogContent({
   modal,
   close,
   summary,
   selected,
+  folderCollapsed,
+  onRelocated,
   api,
   refresh,
   notify,
   onFilterTag,
 }) {
-  const [text, setText] = useState(''),
-    [chosen, setChosen] = useState(new Set()),
+  const [text, setText] = useState(modal.type === 'rename' ? modal.asset.name : ''),
     [rating, setRating] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -37,44 +40,71 @@ export default function DialogContent({
         .catch((e) => setError(e.message));
     }
   }, []);
-  const paths = summary.categories.map((c) => {
-    let names = [c.name],
-      p = c.parent_id;
-    while (p) {
-      const item = summary.categories.find((x) => x.id === p);
-      if (!item) break;
-      names.unshift(item.name);
-      p = item.parent_id;
-    }
-    return { ...c, path: names.join(' / ') };
-  });
+  if (modal.type === 'tags')
+    return (
+      <TagAssignment
+        tags={summary.tags}
+        selected={selected}
+        api={api}
+        refresh={refresh}
+        notify={notify}
+        close={close}
+      />
+    );
+  if (modal.type === 'export-result')
+    return (
+      <Modal title="导出结果" className="export-result" onClose={close}>
+        <p className="export-result-summary">
+          {modal.report.saved
+            ? `已导出 ${modal.report.exported} 项，${modal.report.failed.length} 项未完成`
+            : `未生成压缩包，${modal.report.failed.length} 项未完成`}
+        </p>
+        <div className="export-result-directory">{modal.report.filePath}</div>
+        <div className="export-result-failures" aria-label="导出失败项">
+          {modal.report.failed.map((item) => (
+            <div key={item.id}>
+              <span>{item.name}</span>
+              <small>{item.message}</small>
+            </div>
+          ))}
+        </div>
+        <div className="modal-actions">
+          <button className="primary" onClick={close}>
+            完成
+          </button>
+        </div>
+      </Modal>
+    );
+  if (modal.type === 'categories')
+    return (
+      <CategoryAssignment
+        categories={summary.categories}
+        selected={selected}
+        initialCollapsed={folderCollapsed}
+        api={api}
+        refresh={refresh}
+        notify={notify}
+        close={close}
+        mode={modal.mode}
+        source={modal.source ?? null}
+        onRelocated={onRelocated}
+      />
+    );
+  const rename = async () => {
+    await api(`/api/assets/${modal.asset.id}`, 'PATCH', { name: text.trim() });
+    await refresh();
+    notify('名称已修改');
+    close();
+  };
   const titles = {
-    tags: '添加标签',
-    categories: '添加到分类',
     rating: '设置我的评分',
     'tag-filter': '按标签检索',
     settings: '设置',
     confirm: modal.title,
+    rename: '重命名',
   };
   const submit = async () => {
-    const body = {
-      ids: selected,
-      ...(modal.type === 'tags'
-        ? {
-            tags: [
-              ...new Set([
-                ...chosen,
-                ...text
-                  .split(/[,，\n]/)
-                  .map((x) => x.trim())
-                  .filter(Boolean),
-              ]),
-            ],
-          }
-        : modal.type === 'categories'
-          ? { categories: [...chosen] }
-          : { rating }),
-    };
+    const body = { ids: selected, rating };
     try {
       for (let offset = 0; offset < selected.length; offset += 200)
         await api('/api/assets/batch', 'POST', {
@@ -93,14 +123,50 @@ export default function DialogContent({
     <Modal
       title={titles[modal.type]}
       subtitle={
-        ['tags', 'categories', 'rating'].includes(modal.type)
-          ? `为 ${selected.length} 个素材添加信息，保留其他已有内容。`
-          : null
+        modal.type === 'rating' ? `为 ${selected.length} 个素材添加信息，保留其他已有内容。` : null
       }
       onClose={busy ? () => {} : close}
       wide={modal.type === 'settings'}
+      busy={busy}
     >
-      {modal.type === 'confirm' ? (
+      {modal.type === 'rename' ? (
+        <>
+          <label>
+            素材名称
+            <input
+              autoFocus
+              aria-label="新的素材名称"
+              maxLength={240}
+              value={text}
+              disabled={busy}
+              onChange={(e) => setText(e.target.value)}
+              onFocus={(e) => e.target.select()}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && !busy) {
+                  e.stopPropagation();
+                  close();
+                }
+                if (e.key === 'Enter' && !e.isComposing && text.trim() && !busy) {
+                  e.preventDefault();
+                  run(rename);
+                }
+              }}
+            />
+          </label>
+          <div className="modal-actions">
+            <button disabled={busy} onClick={close}>
+              取消
+            </button>
+            <button
+              disabled={busy || !text.trim() || text.trim() === modal.asset.name}
+              className="primary"
+              onClick={() => run(rename)}
+            >
+              {busy ? <LoadingStatus label="保存中" compact delay={0} /> : '保存'}
+            </button>
+          </div>
+        </>
+      ) : modal.type === 'confirm' ? (
         <>
           <p className="confirm-text">{modal.text}</p>
           <div className="modal-actions">
@@ -111,74 +177,6 @@ export default function DialogContent({
               onClick={() => run(modal.action)}
             >
               {busy ? <LoadingStatus label="处理中" compact delay={0} /> : '确认'}
-            </button>
-          </div>
-        </>
-      ) : modal.type === 'tags' ? (
-        <>
-          <label>
-            输入标签，用逗号分隔
-            <input
-              autoFocus
-              placeholder="例如：现代、木饰面、暖色"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </label>
-          <p className="section-label">已有标签</p>
-          <div className="tag-picker">
-            {summary.tags.map((tag) => (
-              <button
-                key={tag.id}
-                className={chosen.has(tag.name) ? 'selected' : ''}
-                onClick={() => {
-                  const next = new Set(chosen);
-                  next.has(tag.name) ? next.delete(tag.name) : next.add(tag.name);
-                  setChosen(next);
-                }}
-              >
-                {chosen.has(tag.name) && <Check size={12} />} {tag.name}
-              </button>
-            ))}
-            {!summary.tags.length && <span className="muted">尚无我的标签，输入即可创建。</span>}
-          </div>
-          <div className="modal-actions">
-            <button onClick={close}>取消</button>
-            <button disabled={busy} className="primary" onClick={() => run(submit)}>
-              添加标签
-            </button>
-          </div>
-        </>
-      ) : modal.type === 'categories' ? (
-        <>
-          <input
-            aria-label="搜索分类"
-            placeholder="搜索分类…"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <div className="category-picker">
-            {paths
-              .filter((c) => c.path.includes(text))
-              .map((c) => (
-                <label key={c.id} className="checkbox">
-                  <input
-                    type="checkbox"
-                    checked={chosen.has(c.id)}
-                    onChange={() => {
-                      const next = new Set(chosen);
-                      next.has(c.id) ? next.delete(c.id) : next.add(c.id);
-                      setChosen(next);
-                    }}
-                  />
-                  {c.path}
-                </label>
-              ))}
-          </div>
-          <div className="modal-actions">
-            <button onClick={close}>取消</button>
-            <button disabled={busy || !chosen.size} className="primary" onClick={() => run(submit)}>
-              添加分类
             </button>
           </div>
         </>

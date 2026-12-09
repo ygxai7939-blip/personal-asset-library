@@ -294,13 +294,85 @@ async function createLibraryServer(options) {
     });
     res.json(store.getAsset(req.params.id));
   });
+  app.post('/api/assets/categories/summary', (req, res) => {
+    const ids = idsFrom(req.body),
+      placeholders = ids.map(() => '?').join(',');
+    const liveCount = store.db
+      .prepare(`SELECT COUNT(*) n FROM assets WHERE id IN (${placeholders}) AND deleted_at IS NULL`)
+      .get(...ids).n;
+    if (liveCount !== ids.length)
+      throw Object.assign(new Error('素材不存在或已进入回收站，请重新选择'), { status: 404 });
+    const counts = store.db
+      .prepare(
+        `SELECT category_id id, COUNT(*) count FROM asset_categories WHERE asset_id IN (${placeholders}) GROUP BY category_id`,
+      )
+      .all(...ids);
+    res.json({ total: ids.length, counts });
+  });
+  app.post('/api/assets/tags/summary', (req, res) => {
+    const ids = idsFrom(req.body),
+      placeholders = ids.map(() => '?').join(',');
+    const count = store.db
+      .prepare(`SELECT COUNT(*) n FROM assets WHERE id IN (${placeholders}) AND deleted_at IS NULL`)
+      .get(...ids).n;
+    if (count !== ids.length)
+      throw Object.assign(new Error('素材不存在或已进入回收站，请重新选择'), { status: 404 });
+    const counts = store.db
+      .prepare(
+        `SELECT tag_id id, COUNT(*) count FROM asset_tags WHERE asset_id IN (${placeholders}) GROUP BY tag_id`,
+      )
+      .all(...ids);
+    res.json({ total: ids.length, counts });
+  });
+  app.post('/api/assets/relocate', (req, res) => {
+    const ids = idsFrom(req.body),
+      { mode, source, target } = req.body,
+      placeholders = ids.map(() => '?').join(',');
+    if (
+      !['move', 'remove'].includes(mode) ||
+      (source !== null && (typeof source !== 'string' || !/^[a-f0-9-]{36}$/.test(source))) ||
+      (mode === 'remove' && !source) ||
+      (mode === 'move' && typeof target !== 'string')
+    )
+      throw new Error('请选择移动来源与目标文件夹');
+    store.tx(() => {
+      ids.forEach(live);
+      for (const id of [source, mode === 'move' ? target : null].filter(Boolean))
+        if (!store.db.prepare('SELECT id FROM categories WHERE id=?').get(id))
+          throw new Error('文件夹已不存在，请刷新后重试');
+      if (source) {
+        store.db
+          .prepare(
+            `WITH RECURSIVE branch(id) AS (SELECT id FROM categories WHERE id=? UNION SELECT c.id FROM categories c JOIN branch b ON c.parent_id=b.id)
+           DELETE FROM asset_categories WHERE asset_id IN (${placeholders}) AND category_id IN (SELECT id FROM branch)`,
+          )
+          .run(source, ...ids);
+      } else {
+        store.db
+          .prepare(`DELETE FROM asset_categories WHERE asset_id IN (${placeholders})`)
+          .run(...ids);
+      }
+      // Insert after removing the source branch so a target inside it is retained.
+      if (mode === 'move') store.addRelations(ids, [target]);
+    });
+    res.json({ ok: true, count: ids.length });
+  });
   app.post('/api/assets/batch', (req, res) => {
     const ids = idsFrom(req.body),
       categories = strings(req.body.categories),
+      removedCategories = strings(req.body.remove_categories),
       tags = strings(req.body.tags);
+    if (removedCategories.some((id) => categories.includes(id)))
+      throw new Error('同一分类不能同时加入和移出');
     store.tx(() => {
       ids.forEach(live);
       store.addRelations(ids, categories, tags);
+      if (removedCategories.length) {
+        const remove = store.db.prepare(
+          'DELETE FROM asset_categories WHERE asset_id=? AND category_id=?',
+        );
+        for (const id of ids) for (const category of removedCategories) remove.run(id, category);
+      }
       if (Object.hasOwn(req.body, 'rating'))
         for (const id of ids)
           store.db

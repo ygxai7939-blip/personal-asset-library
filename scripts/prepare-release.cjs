@@ -15,6 +15,7 @@ const parts = [
   'licenses',
   'scripts',
   'tests',
+  'docs',
   'build/installer/config.json',
   'package.json',
   'package-lock.json',
@@ -26,6 +27,7 @@ const parts = [
   'CHANGELOG.md',
   'CODE_REVIEW.md',
   'VALIDATION.md',
+  'AI_HANDOFF.md',
 ];
 const excluded = (value) =>
   value

@@ -565,28 +565,6 @@ button.danger {
 .online-dot {
   border-radius: 50%;
 }
-.batchbar {
-  border: 1px solid #4e4e4e;
-
-  display: flex;
-  align-items: center;
-}
-.batchbar > span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-
-  color: #d0d0d0;
-}
-.batchbar button {
-  border: 0;
-  background: none;
-
-  padding: 5px 7px;
-}
-.batch-clear {
-  margin-left: auto;
-}
 .active-filter {
   display: flex;
   align-items: center;
@@ -804,22 +782,6 @@ dd {
   font-size: 10px;
   color: #919191;
   margin-left: 5px;
-}
-.category-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 350px;
-  overflow: auto;
-  margin-top: 16px;
-}
-.category-picker label {
-  padding: 7px;
-
-  color: #bababa;
-}
-.category-picker label:hover {
-  background: #343434;
 }
 .rating-picker {
   text-align: center;
@@ -1396,21 +1358,6 @@ button.primary {
   font-size: 12px;
   color: #c2c2c2;
 }
-.batchbar {
-  margin: 0 16px 11px;
-
-  padding: 7px 10px;
-  font-size: 12px;
-  gap: 5px;
-}
-.batchbar button {
-  font-size: 11px;
-  color: #cecece;
-}
-.batchbar > span {
-  font-size: 12px;
-  margin-right: 7px;
-}
 .statusbar {
   height: 28px;
   padding: 7px 16px;
@@ -1652,10 +1599,6 @@ dd {
   font-size: 12px;
 
   color: #c7c7c7;
-}
-
-.category-picker label {
-  font-size: 13px;
 }
 
 .hint-text {
@@ -1949,9 +1892,6 @@ select,
 .size-slider {
   border-color: var(--line);
 }
-.batchbar {
-  color: #c6c6c6;
-}
 
 .modal-backdrop {
   background: #000000b8;
@@ -2199,10 +2139,6 @@ select {
 .details > footer .primary {
   border-radius: var(--radius-control);
 }
-.batchbar {
-  border-radius: 12px;
-}
-.batchbar button,
 .active-filter button {
   border-radius: 8px;
 }
@@ -2240,9 +2176,6 @@ select {
 .tag-picker button {
   border-radius: var(--radius-pill);
   padding: 7px 11px;
-}
-.category-picker label {
-  border-radius: var(--radius-control);
 }
 
 .hint,
@@ -2485,10 +2418,6 @@ button {
 }
 .chip button {
   color: #c2c2c2;
-}
-.batchbar {
-  background: #363636;
-  border-color: transparent;
 }
 .modal {
   background: #2c2c2c;

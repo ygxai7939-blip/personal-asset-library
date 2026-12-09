@@ -21,7 +21,6 @@ import {
   Copy,
   FolderPlus,
   Star,
-  RotateCcw,
   Clipboard,
 } from 'lucide-react';
 import { EAGLE_FILTER_FIELDS } from '../vendor/eagle-filter-core.ts';
@@ -40,6 +39,8 @@ import MagnetContent from './components/MagnetContent.jsx';
 import Preview from './components/Preview.jsx';
 import Masonry from './components/Masonry.jsx';
 import AppBackdrop from './components/AppBackdrop.jsx';
+import AssetContextMenu from './components/AssetContextMenu.jsx';
+import SelectionExport from './components/SelectionExport.jsx';
 import { basename } from './lib/format.js';
 import { version as APP_VERSION } from '../package.json';
 const bridge = window.library;
@@ -70,10 +71,12 @@ function App() {
     [selected, setSelected] = useState(new Set()),
     [selectingAll, setSelectingAll] = useState(false),
     [batchBusy, setBatchBusy] = useState(false),
+    [exportProgress, setExportProgress] = useState(null),
     [activeId, setActiveId] = useState(''),
     [size, setSize] = useState(220),
     [collapsed, setCollapsed] = useState(new Set()),
     [modal, setModal] = useState(null),
+    [assetMenu, setAssetMenu] = useState(null),
     [previewId, setPreviewId] = useState(''),
     [queue, setQueue] = useState([]),
     [importing, setImporting] = useState(false),
@@ -86,12 +89,51 @@ function App() {
     loadingRef = useRef(false),
     loadedScope = useRef(''),
     refreshRef = useRef(null),
+    draggingOut = useRef(false),
+    suppressClickUntil = useRef(0),
     requestId = useRef(0),
     selectionId = useRef(0);
+  const exportJob = useRef(null);
   const standaloneId = new URLSearchParams(location.search).get('preview');
   const notify = useCallback((message) => {
     setToast(message);
   }, []);
+  useEffect(
+    () =>
+      bridge.onSelectionExportProgress((progress) => {
+        if (progress.requestId === exportJob.current)
+          setExportProgress({ ...progress, started: true });
+      }),
+    [],
+  );
+  useEffect(
+    () =>
+      bridge.onImageDragStatus(({ active, error }) => {
+        draggingOut.current = active;
+        if (!active) suppressClickUntil.current = Date.now() + 250;
+        if (error) notify(error);
+      }),
+    [notify],
+  );
+  const prepareImageDrag = (event, asset) => {
+    if (event.button === 0 && asset.kind === 'image' && view !== 'trash')
+      bridge.prepareImageDrag(asset.id).catch(() => {});
+  };
+  const startImageDrag = (event, asset) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (asset.kind !== 'image' || view === 'trash') return;
+    draggingOut.current = true;
+    suppressClickUntil.current = Date.now() + 250;
+    setDropping(false);
+    setActiveId(asset.id);
+    if (!selected.has(asset.id)) {
+      selectionId.current++;
+      setSelectingAll(false);
+      setSelected(new Set([asset.id]));
+    }
+    bridge.startImageDrag(asset.id);
+  };
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), 5000);
@@ -243,12 +285,14 @@ function App() {
     }
   };
   const chooseView = (value) => {
+    setAssetMenu(null);
     setView(value);
     setCategory('');
     setTag('');
     if (value === 'recent') setSort('newest');
   };
   const chooseCategory = (id) => {
+    setAssetMenu(null);
     setCategory(id);
     setView('all');
     setTag('');
@@ -265,6 +309,107 @@ function App() {
     perform(() =>
       api(`/api/assets/${id}${suffix}`, suffix ? 'DELETE' : 'PATCH', suffix ? undefined : body),
     );
+  const exportSelected = async () => {
+    if (
+      !category ||
+      view === 'trash' ||
+      !selected.size ||
+      selectingAll ||
+      batchBusy ||
+      exportJob.current
+    )
+      return;
+    const job = crypto.randomUUID();
+    const ids = [...selected];
+    exportJob.current = job;
+    setExportProgress({ requestId: job, completed: 0, total: ids.length, started: false });
+    setBatchBusy(true);
+    try {
+      const result = await bridge.exportSelection({ ids, category, requestId: job });
+      if (result?.failed.length) setModal({ type: 'export-result', report: result });
+      else if (result) notify(`已导出 ${result.exported} 项`);
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      exportJob.current = null;
+      setExportProgress(null);
+      setBatchBusy(false);
+    }
+  };
+  const openAssetMenu = (event, asset, index) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (batchBusy || selectingAll || modal || draggingOut.current) return;
+    selectionId.current++;
+    const ids = selected.has(asset.id) ? [...selected] : [asset.id];
+    if (!selected.has(asset.id)) setSelected(new Set(ids));
+    setActiveId(asset.id);
+    lastIndex.current = index;
+    const rect = event.currentTarget.getBoundingClientRect();
+    setAssetMenu({
+      asset,
+      ids,
+      source: category || null,
+      sourceName: summary.categories.find((c) => c.id === category)?.name,
+      trash: view === 'trash',
+      admin: session.user.role === 'admin',
+      x: event.clientX || Math.min(rect.right, rect.left + 50),
+      y: event.clientY || Math.min(rect.bottom, rect.top + 50),
+      origin: event.currentTarget,
+    });
+  };
+  const assetMenuAction = async (action, context) => {
+    setAssetMenu(null);
+    const { ids, asset, source, sourceName } = context;
+    try {
+      if (action === 'preview') setPreviewId(asset.id);
+      else if (action === 'pin') await bridge.previewWindow(asset.id);
+      else if (action === 'copy') {
+        await bridge.copyImage(asset.id);
+        notify('图片已复制');
+      } else if (action === 'reveal') await bridge.revealAsset(asset.id);
+      else if (action === 'rename') setModal({ type: 'rename', asset, ids });
+      else if (['move', 'add', 'categories'].includes(action))
+        setModal({
+          type: 'categories',
+          mode: action === 'categories' ? 'edit' : action,
+          source,
+          ids,
+        });
+      else if (['tags', 'rating'].includes(action)) setModal({ type: action, ids });
+      else if (action === 'trash') trashSelected(ids);
+      else if (action === 'restore') await restore(ids);
+      else if (action === 'purge') purge(ids);
+      else if (action === 'remove')
+        setModal({
+          type: 'confirm',
+          title: '从当前文件夹移出？',
+          text: `将 ${ids.length} 份素材从「${sourceName}」及其子文件夹移出。其他分类和原文件保留。`,
+          action: async () => {
+            let committed = false;
+            try {
+              for (let offset = 0; offset < ids.length; offset += 200) {
+                await api('/api/assets/relocate', 'POST', {
+                  ids: ids.slice(offset, offset + 200),
+                  mode: 'remove',
+                  source,
+                });
+                committed = true;
+              }
+            } catch (error) {
+              await refreshRef.current();
+              throw new Error(`${committed ? '部分素材已移出，可重试完成。' : ''}${error.message}`);
+            }
+            cancelAllSelection();
+            await refreshRef.current();
+            setModal(null);
+            notify('已从当前文件夹移出');
+          },
+        });
+    } catch (error) {
+      notify(error.message);
+    }
+  };
   const trashSelected = (ids) =>
     setModal({
       type: 'confirm',
@@ -390,7 +535,8 @@ function App() {
     const key = (e) => {
       if (
         e.defaultPrevented ||
-        document.querySelector('.folder-menu-layer,.folder-action-dialog') ||
+        document.querySelector('.folder-menu-layer,.folder-action-dialog,.asset-context-menu') ||
+        batchBusy ||
         !session ||
         standaloneId ||
         e.target.closest('input,textarea,select,[contenteditable="true"]') ||
@@ -407,14 +553,20 @@ function App() {
         searchRef.current?.focus();
       }
       if (e.key === 'Escape') {
-        if (modal) setModal(null);
-        else if (previewId) setPreviewId('');
+        if (modal) {
+          if (!document.querySelector('[role="dialog"][aria-busy="true"]')) setModal(null);
+        } else if (previewId) setPreviewId('');
         else {
           setSelected(new Set());
           setActiveId('');
         }
       }
       if (modal || previewId) return;
+      if (e.key === 'F2' && selected.size === 1 && active && view !== 'trash') {
+        e.preventDefault();
+        setModal({ type: 'rename', asset: active, ids: [active.id] });
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
         if (!selected.size) return;
         e.preventDefault();
@@ -442,6 +594,7 @@ function App() {
     session,
     active,
     selected,
+    batchBusy,
     modal,
     previewId,
     category,
@@ -496,6 +649,15 @@ function App() {
   }, [session, standaloneId, modal, previewId]);
   const categoryName = category ? summary.categories.find((c) => c.id === category)?.name : '',
     title = categoryName || views.find((v) => v[0] === view)?.[1] || '全部素材';
+  const selectionExport =
+    exportProgress || (category && view !== 'trash' && selected.size > 0) ? (
+      <SelectionExport
+        count={exportProgress?.total ?? selected.size}
+        progress={exportProgress}
+        disabled={selectingAll || batchBusy}
+        onExport={exportSelected}
+      />
+    ) : null;
   if (!initial)
     return (
       <div className="boot">
@@ -588,6 +750,7 @@ function App() {
         className={`workspace ${dropping ? 'dragging' : ''}`}
         onDragOver={(e) => {
           e.preventDefault();
+          if (draggingOut.current) return;
           e.dataTransfer.dropEffect = 'copy';
           setDropping(true);
         }}
@@ -597,6 +760,7 @@ function App() {
         onDrop={async (e) => {
           e.preventDefault();
           setDropping(false);
+          if (draggingOut.current) return;
           if (importing) return notify('请等待当前导入完成');
           try {
             // Capture native File objects synchronously, before the drag event is released.
@@ -614,6 +778,7 @@ function App() {
                 '没有读取到拖入的文件。微信图片请先打开原图后复制，再按 Ctrl+V；也可另存为后拖入。',
               );
             const paths = await bridge.dropped(dropped);
+            if (paths === null) return;
             await addFiles(
               dropped.map(
                 (file, index) => paths[index] || { name: file.name || '拖入图片.png', blob: file },
@@ -791,53 +956,6 @@ function App() {
             </button>
           </div>
         )}
-        {(selected.size > 1 || (view === 'trash' && selected.size === 1)) && (
-          <div className="batchbar">
-            <span>
-              <CheckSquare size={16} />
-              已选 {selected.size} 项
-            </span>
-            {view === 'trash' ? (
-              <>
-                <button disabled={selectingAll || batchBusy} onClick={() => restore(selectedIds)}>
-                  <RotateCcw size={14} />
-                  恢复
-                </button>
-                {session.user.role === 'admin' && (
-                  <button
-                    disabled={selectingAll || batchBusy}
-                    className="danger-text"
-                    onClick={() => purge(selectedIds)}
-                  >
-                    彻底删除
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <button onClick={() => setModal({ type: 'categories' })}>
-                  <FolderPlus size={14} />
-                  添加分类
-                </button>
-                <button onClick={() => setModal({ type: 'tags' })}>
-                  <Tag size={14} />
-                  添加标签
-                </button>
-                <button onClick={() => setModal({ type: 'rating' })}>
-                  <Star size={14} />
-                  评分
-                </button>
-                <button onClick={() => trashSelected(selectedIds)}>
-                  <Trash2 size={14} />
-                  移入回收站
-                </button>
-              </>
-            )}
-            <button disabled={batchBusy} className="batch-clear" onClick={cancelAllSelection}>
-              取消选择
-            </button>
-          </div>
-        )}
         <div
           className="asset-scroll"
           onClick={(e) => {
@@ -862,7 +980,15 @@ function App() {
                     key={asset.id}
                     className={`asset-card ${selected.has(asset.id) ? 'selected' : ''}`}
                     data-selected={selected.has(asset.id)}
-                    onClick={(e) => select(e, asset, index)}
+                    data-asset-id={asset.id}
+                    tabIndex={-1}
+                    onContextMenu={(e) => openAssetMenu(e, asset, index)}
+                    draggable={asset.kind === 'image' && view !== 'trash'}
+                    onPointerDown={(e) => prepareImageDrag(e, asset)}
+                    onDragStart={(e) => startImageDrag(e, asset)}
+                    onClick={(e) => {
+                      if (Date.now() >= suppressClickUntil.current) select(e, asset, index);
+                    }}
                     onDoubleClick={() => {
                       if (view !== 'trash') setPreviewId(asset.id);
                     }}
@@ -988,26 +1114,50 @@ function App() {
           trash={view === 'trash'}
           onUpdate={update}
           onPreview={setPreviewId}
-          onDownload={() => perform(() => bridge.download(active.id, active.original_name))}
+          onPrepareDrag={(e) => prepareImageDrag(e, active)}
+          onDragOut={(e) => startImageDrag(e, active)}
+          onContextMenu={(e) =>
+            openAssetMenu(
+              e,
+              active,
+              assets.findIndex((a) => a.id === active.id),
+            )
+          }
+          onCopy={() =>
+            bridge
+              .copyImage(active.id)
+              .then(() => notify('图片已复制'))
+              .catch((error) => notify(error.message))
+          }
           onAssign={(type) => {
+            if (batchBusy) return;
             setSelected(new Set([active.id]));
             setModal({ type });
           }}
           onTrash={() => trashSelected([active.id])}
           onRestore={() => restore([active.id])}
           onPurge={session.user.role === 'admin' ? () => purge([active.id]) : null}
+          selectionExport={selectionExport}
         />
       ) : (
         <aside className="details empty-details">
           <div className="details-top">素材详情</div>
           <div>
             <Image size={30} strokeWidth={1} />
-            <p>选择一份素材</p>
-            <small>查看信息、分类与标签</small>
+            <p>
+              {selectionExport
+                ? `已选择 ${exportProgress?.total ?? selected.size} 项`
+                : '选择一份素材'}
+            </p>
+            <small>{selectionExport ? '可将所选内容集中导出' : '查看信息、分类与标签'}</small>
           </div>
-          <footer>
-            <HardDrive size={14} />
-            <span>统一托管 · 本地存储</span>
+          <footer className={selectionExport ? 'selection-export-footer' : ''}>
+            {selectionExport || (
+              <>
+                <HardDrive size={14} />
+                <span>统一托管 · 本地存储</span>
+              </>
+            )}
           </footer>
         </aside>
       )}
@@ -1016,7 +1166,9 @@ function App() {
           modal={modal}
           close={() => setModal(null)}
           summary={summary}
-          selected={selectedIds}
+          selected={modal.ids || selectedIds}
+          folderCollapsed={collapsed}
+          onRelocated={cancelAllSelection}
           api={api}
           refresh={refresh}
           notify={notify}
@@ -1042,6 +1194,13 @@ function App() {
             const i = assets.findIndex((x) => x.id === preview.id);
             if (i < assets.length - 1) setPreviewId(assets[i + 1].id);
           }}
+        />
+      )}
+      {assetMenu && (
+        <AssetContextMenu
+          menu={assetMenu}
+          onClose={() => setAssetMenu(null)}
+          onAction={assetMenuAction}
         />
       )}
       {toast && (
