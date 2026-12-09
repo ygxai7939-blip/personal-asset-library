@@ -1,6 +1,6 @@
 {
   "name": "personal-asset-library",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "个人本地素材库",
   "private": true,
   "license": "UNLICENSED",
@@ -26,6 +26,7 @@
     "package:installer": "node scripts/build-installer.cjs",
     "test:preview-zoom": "node tests/preview-zoom.cjs",
     "test:installer": "node tests/installer-lifecycle.cjs",
+    "test:installer-upgrade": "node tests/installer-upgrade.cjs",
     "release:prepare": "node scripts/prepare-release.cjs",
     "prestart": "npm run build:ui",
     "prepackage": "npm run build:ui",
@@ -61,7 +62,7 @@
     "asar": true,
     "npmRebuild": false,
     "directories": {
-      "output": "release/1.3.0"
+      "output": "release/1.3.1"
     },
     "files": [
       "desktop/**/*",

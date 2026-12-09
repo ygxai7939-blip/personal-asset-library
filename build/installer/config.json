@@ -18,9 +18,10 @@
     "signExecutable": false
   },
   "nsis": {
+    "guid": "67b6d0b7-bc2a-5314-bcb5-c9ea1749d21c",
     "artifactName": "个人素材库-${version}-安装版-${arch}.exe",
     "oneClick": false,
-    "allowToChangeInstallationDirectory": true,
+    "allowToChangeInstallationDirectory": false,
     "perMachine": false,
     "selectPerMachineByDefault": false,
     "createDesktopShortcut": true,
@@ -33,6 +34,6 @@
       "zh_CN"
     ],
     "language": "2052",
-    "include": "build/installer/uninstall.nsh"
+    "include": "build/installer/custom.nsh"
   }
 }

@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
+  "version": "1.3.1",
   "files": [
     {
       "path": ".gitignore",
@@ -15,19 +15,31 @@
     },
     {
       "path": "AI_HANDOFF.md",
-      "sha256": "6b5d35b200365e012c785d0071da7f3b26dc067c1c1297255836600eea0805a7"
+      "sha256": "7bc6724179f6fef2c9406b3e680741462110e6b401d51d890e1d5190eab8e729"
     },
     {
       "path": "build/installer/config.json",
-      "sha256": "4c0610a57b6bef48fb087073d187be265a6afa9097999b94d453147e28dd3906"
+      "sha256": "c03a19d8faad2fbccb588073b7028cdaf4562448556c8a50fdfdc3968b49f1b9"
+    },
+    {
+      "path": "build/installer/custom.nsh",
+      "sha256": "f6c736f71b472874caa2b4363177c1236f8ac925c8ef01eb191d153d505d408f"
+    },
+    {
+      "path": "build/installer/detect-portable.ps1",
+      "sha256": "197745f11554cdd1c9a98faba709d356624b4827c01c972c25a6242eb7fca2d3"
+    },
+    {
+      "path": "build/installer/upgrade.nsh",
+      "sha256": "e942e9e9bf4a04efa5e62a54fbf0a9acb34841710b3eae1cf16ba0547ff807f6"
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "6d1d7fff92886b55f27d22a786dfa88aab3a37c8a4a6834161fb92d5eba02a91"
+      "sha256": "cf1fa4194f03bc089ba13ed33a76f0e4d861bf714af989a23cd3845bc0a18c89"
     },
     {
       "path": "CODE_REVIEW.md",
-      "sha256": "8c1d81dfcf17fa8d8e9dc326abc3bd37250fe416f4e9eb8de5a3f1b76f3e587a"
+      "sha256": "c939f11667080da055297c38d92b20d908187bb6af2c008cb8884281e88aecd4"
     },
     {
       "path": "desktop/clipboard-image.cjs",
@@ -82,6 +94,10 @@
       "sha256": "6a9d13ec85a98ec3fa715fde694191b3664cf46fada89edd956287850ee51403"
     },
     {
+      "path": "docs/code-review-1.3.0.md",
+      "sha256": "8c1d81dfcf17fa8d8e9dc326abc3bd37250fe416f4e9eb8de5a3f1b76f3e587a"
+    },
+    {
       "path": "docs/drag-out-validation.md",
       "sha256": "fa88db0f1a07d142447a64338b0ebd12cf105f1e99d3a17bd36ca0cdc41d4efc"
     },
@@ -100,6 +116,10 @@
     {
       "path": "docs/validation-1.2.3.md",
       "sha256": "1cf22df7cd0672a5984148fbca78466864690705eafffdd8e6e65561aeb29048"
+    },
+    {
+      "path": "docs/validation-1.3.0.md",
+      "sha256": "7172137d226123849a66a29915e454f27211dc3e4b088c9c11497d2d7a72e35e"
     },
     {
       "path": "licenses/buffer-crc32-LICENSE.txt",
@@ -127,15 +147,15 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "f87ba24541bde0f5809638c6be03b38ea9b9b809a8b3d4aad741537d0443a5f0"
+      "sha256": "f8d556f923bc9e1beb2450b16844a9c753156899d1769a97fb2f6d05f9c86ffc"
     },
     {
       "path": "package.json",
-      "sha256": "7913bda6a0921b6e916959ed0e304742f845351c2f61e3f2a4632e14b51895f4"
+      "sha256": "72622a359697ecd59e2723735a49d445379ee9ad6cbd85dd5dc5ed827dbcd34e"
     },
     {
       "path": "README.md",
-      "sha256": "6aef9250fdc71a1442443c0d03e9020e86f8767edea3a98a24551989fee02759"
+      "sha256": "4f6034c23b5d81b2eb1a5b896bc226330a51e6ceee69d5c1228f00eefe258568"
     },
     {
       "path": "scripts/build-installer.cjs",
@@ -143,7 +163,7 @@
     },
     {
       "path": "scripts/prepare-release.cjs",
-      "sha256": "5bec9f4c05da71bacbc22ce29c988499dc9b735746dc47e4df5834566d1ee3bf"
+      "sha256": "ef1a4a12ffea471bed7726d9e1ae38fb0e02b2eaee456303882905f576b6fffd"
     },
     {
       "path": "scripts/snapshot.cjs",
@@ -264,6 +284,10 @@
     {
       "path": "tests/installer-lifecycle.cjs",
       "sha256": "3fe5220764df9355836a9de85c6af21be8b5e45b273f80c5ed5e2b74100f081a"
+    },
+    {
+      "path": "tests/installer-upgrade.cjs",
+      "sha256": "0a6580d1577f8a479f6d6a515e2105ae90567caf0ee562fd62569e5186c2c1cf"
     },
     {
       "path": "tests/library.test.cjs",
@@ -475,7 +499,7 @@
     },
     {
       "path": "VALIDATION.md",
-      "sha256": "7172137d226123849a66a29915e454f27211dc3e4b088c9c11497d2d7a72e35e"
+      "sha256": "6a3167f5eb08ea182dab5ebae35faf8d0f45dd4dcce59d4563d4887361681d19"
     },
     {
       "path": "vendor/eagle-filter-core.ts",

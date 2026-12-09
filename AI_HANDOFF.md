@@ -1,6 +1,6 @@
-# 素材库 1.3.0 维护交接
+# 素材库 1.3.1 维护交接
 
-发布日期：2026-12-09。仓库：[personal-asset-library](https://github.com/ygxai7939-blip/personal-asset-library)。本轮开发暂用 1.2.4，正式版本统一为 1.3.0。
+发布日期：2026-12-09。仓库：[personal-asset-library](https://github.com/ygxai7939-blip/personal-asset-library)。本轮开发暂用 1.2.4，正式版本统一为 1.3.0；1.3.1 为安装升级补丁。
 
 ## 产品与数据约定
 
@@ -49,3 +49,14 @@ ZIP 保存先校验并筛出有效原图，再写临时文件，写入时再次�
 运行时新增 yazl 3.3.1；ZIP 验证用 yauzl 3.4.0，仅为开发依赖。许可在 licenses/ 和 OPEN_SOURCE.md。不要把 node_modules、.qa、.versions、个人图片、运行配置或数据库提交到 GitHub。
 
 未验证事项：真实 WPS 文档粘贴、所有第三方拖放目标/编码、其他 Windows 设备和异常断电/磁盘写满。视频封面依赖用户的 FFmpeg/FFprobe，安装包无商业代码签名。构建链 glob 的已知审计提示见 VALIDATION.md，不应把历史“0 漏洞”结果当成当前状态。
+
+
+## 1.3.1 安装升级
+
+NSIS 标识固定为 67b6d0b7-bc2a-5314-bcb5-c9ea1749d21c，沿用此前安装版。build/installer/custom.nsh 汇入 upgrade.nsh 与生成的卸载白名单；首次安装的位置页可编辑，发现旧安装后锁定原位置，静默安装同样沿用原目录。系统卸载项补写 InstallLocation。
+
+免安装检测只读取本软件的桌面快捷方式、目标文件名、PE 产品名称及 app.asar 是否存在；detect-portable.ps1 仅在存在入口时调用，不扫描整盘、不删用户文件。没有快捷方式的免安装版由用户选择原目录。与正在使用的正规安装并列、没有快捷方式指向的其他副本不会由安装程序自动批量删除。
+
+npm run test:installer-upgrade 将真实共享 NSIS 代码编译到小型夹具程序，以唯一的测试注册表标识验证首次安装、旧版覆盖、静默目录约束、免安装识别、无关应用拦截和用户文件保留。正式安装包另解包比对程序并隔离启动，不覆盖本机正在使用的安装。
+
+项目清理可删除 node_modules、.qa 和 release 缓存；继续开发先 npm ci。历史包和旧免安装副本应归档到 D 盘，保留当前源码、Git、最新安装包和真实素材库。
